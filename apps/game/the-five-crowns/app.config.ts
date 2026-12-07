@@ -25,7 +25,9 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   icon: isTest ? './assets/icon-test.png' : './assets/icon.png',
   scheme: APP_SLUG,
-  platforms: ['android'],
+  // Android uniquement. « web » ne sert qu'aux captures d'écran de vérification
+  // (STUDIO_PREVIEW_WEB=1), jamais à une publication.
+  platforms: process.env.STUDIO_PREVIEW_WEB === '1' ? ['android', 'web'] : ['android'],
   android: {
     package: isTest ? `${PACKAGE}.test` : PACKAGE,
     versionCode,
@@ -33,8 +35,21 @@ const config: ExpoConfig = {
       foregroundImage: isTest ? './assets/icon-test.png' : './assets/icon.png',
       backgroundColor: '#1a1830',
     },
-    permissions: ['REQUEST_INSTALL_PACKAGES'],
+    permissions: ['REQUEST_INSTALL_PACKAGES', 'VIBRATE'],
+    // Le micro n'est jamais utilisé (photos seulement).
+    blockedPermissions: ['android.permission.RECORD_AUDIO'],
   },
+  plugins: [
+    'expo-font',
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'Pour choisir la photo d’un joueur.',
+        cameraPermission: 'Pour prendre la photo d’un joueur.',
+        microphonePermission: false,
+      },
+    ],
+  ],
   extra: {
     variant: isTest ? 'test' : 'prod',
     appSlug: APP_SLUG,
