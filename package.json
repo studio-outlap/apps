@@ -1,0 +1,21 @@
+{
+  "name": "studio-outlap-apps",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Collection d'apps Android familiales — Studio Outlap",
+  "workspaces": [
+    "packages/*",
+    "apps/*/*"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc -b --pretty false",
+    "test": "node --test \"packages/*/test/**/*.test.ts\" \"apps/*/*/test/**/*.test.ts\""
+  },
+  "devDependencies": {
+    "typescript": "~5.9.2",
+    "@types/react": "~19.2.0"
+  }
+}

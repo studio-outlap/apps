@@ -1,0 +1,31 @@
+# dépendances
+node_modules/
+
+# fabrication
+android/
+ios/
+dist/
+build/
+*.apk
+*.aab
+.expo/
+
+# secrets — ne JAMAIS commiter (le dépôt est public)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+.env
+.env.*
+google-services.json
+keystore.properties
+*.base64
+
+# système
+.DS_Store
+Thumbs.db
+*.log
+
+# sauvegarde locale du poste de travail (ne pas publier)
+sauvegarde/
