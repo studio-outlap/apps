@@ -35,10 +35,19 @@ if (src.includes('STUDIO_OUTLAP_SIGNING')) {
   const indent = m[1] ?? '        ';
   const release = `${m[0]}${indent}// STUDIO_OUTLAP_SIGNING
 ${indent}release {
-${indent}    storeFile file(STUDIO_OUTLAP_STORE_FILE)
-${indent}    storePassword STUDIO_OUTLAP_STORE_PASSWORD
-${indent}    keyAlias STUDIO_OUTLAP_KEY_ALIAS
-${indent}    keyPassword STUDIO_OUTLAP_STORE_PASSWORD
+${indent}    // Lues explicitement sur le projet : avec Gradle 9, un nom nu dans ce bloc
+${indent}    // est cherché sur la SigningConfig et n'est pas trouvé.
+${indent}    def lire = { String nom ->
+${indent}        def v = project.findProperty(nom)
+${indent}        if (v == null || v.toString().isEmpty()) {
+${indent}            throw new GradleException("Signature : propriete " + nom + " absente de gradle.properties")
+${indent}        }
+${indent}        return v.toString()
+${indent}    }
+${indent}    storeFile file(lire('STUDIO_OUTLAP_STORE_FILE'))
+${indent}    storePassword lire('STUDIO_OUTLAP_STORE_PASSWORD')
+${indent}    keyAlias lire('STUDIO_OUTLAP_KEY_ALIAS')
+${indent}    keyPassword lire('STUDIO_OUTLAP_STORE_PASSWORD')
 ${indent}    enableV1Signing true
 ${indent}    enableV2Signing true
 ${indent}}
