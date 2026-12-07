@@ -269,7 +269,9 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - La même clé signe les variantes TEST et PROD.
 - Une **copie de sauvegarde** de la clé est conservée hors du dépôt par le propriétaire.
   Clé perdue = mises à jour impossibles et enregistrement Google impossible.
-- Empreinte SHA-256 de la clé : `<À COMPLÉTER PAR CLAUDE CODE>`
+- Clé créée le 07/12/2026, alias `studio-outlap`, RSA 4096, valable jusqu'au 24/04/2054.
+- Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`.
+- Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token) n'est commité.
 
 ## 8. Créer une nouvelle app
