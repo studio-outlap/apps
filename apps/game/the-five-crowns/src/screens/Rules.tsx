@@ -5,7 +5,7 @@ import { SUIT_GLYPHS } from '../logic/colors';
 import { WILDS } from '../logic/rules';
 import { useApp } from '../state/AppState';
 import { useNav, type RulesTab } from '../state/Nav';
-import { Btn, Card, SecHead, Seg, TopBar, Txt } from '../ui/kit';
+import { SuitIcon, Btn, Card, SecHead, Seg, TopBar, Txt } from '../ui/kit';
 import { Panel, Screen } from '../ui/layout';
 import { mix, SUIT_TOKENS } from '../ui/theme';
 
@@ -148,9 +148,7 @@ function CardsTab() {
                   backgroundColor: mix(c, 14, pal.surface2),
                 }}
               >
-                <Txt size={26} color={c}>
-                  {g}
-                </Txt>
+                <SuitIcon suit={i} size={28} color={c} />
               </View>
             );
           })}

@@ -248,7 +248,6 @@ export function GameScreen() {
             scroll.current?.scrollTo({ y: 0, animated: false });
             if (last && s.celeb) setVictory(g.id);
           }}
-          onUndo={undo}
         />
       ) : null}
       {victory === g.id ? <Victory g={g} onClose={() => setVictory(null)} /> : null}

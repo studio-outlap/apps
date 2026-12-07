@@ -9,11 +9,10 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SUIT_GLYPHS } from '../logic/colors';
 import { leaders, ranks, standingOrder, totals } from '../logic/game';
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
-import { Avatar, Btn, Crown, Txt } from '../ui/kit';
+import { SuitIcon, Avatar, Btn, Crown, Txt } from '../ui/kit';
 import { alpha, mix, SUIT_TOKENS } from '../ui/theme';
 import { winsText } from './common';
 
@@ -328,7 +327,7 @@ function Rain({ cT }: { cT: number }) {
           d={d}
           h={height}
           color={pal.tokens[SUIT_TOKENS[d.k % 5]!]!}
-          glyph={SUIT_GLYPHS[d.k % 5]!}
+          suit={d.k % 5}
         />
       ))}
     </View>
@@ -339,12 +338,12 @@ function Drop({
   d,
   h,
   color,
-  glyph,
+  suit,
 }: {
   d: { left: number; size: number; dur: number; delay: number; rot: number };
   h: number;
   color: string;
-  glyph: string;
+  suit: number;
 }) {
   const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -359,13 +358,11 @@ function Drop({
     return () => a.stop();
   }, [v, d]);
   return (
-    <Animated.Text
+    <Animated.View
       style={{
         position: 'absolute',
         top: -40,
         left: `${d.left}%`,
-        fontSize: d.size,
-        color,
         opacity: v.interpolate({ inputRange: [0, 0.05, 0.85, 1], outputRange: [0, 1, 1, 0] }),
         transform: [
           { translateY: v.interpolate({ inputRange: [0, 1], outputRange: [0, h + 80] }) },
@@ -373,7 +370,7 @@ function Drop({
         ],
       }}
     >
-      {glyph}
-    </Animated.Text>
+      <SuitIcon suit={suit} size={d.size} color={color} />
+    </Animated.View>
   );
 }

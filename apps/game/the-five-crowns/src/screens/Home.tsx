@@ -6,7 +6,7 @@ import { isDone, leaders } from '../logic/game';
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
-import { AvatarRow, Btn, Crown, IconBtn, NavRow, Tag, Txt } from '../ui/kit';
+import { SuitIcon, AvatarRow, Btn, Crown, IconBtn, NavRow, Tag, Txt } from '../ui/kit';
 import { Screen } from '../ui/layout';
 import { SUIT_TOKENS } from '../ui/theme';
 
@@ -55,9 +55,7 @@ export function Home() {
           importantForAccessibility="no-hide-descendants"
         >
           {SUIT_GLYPHS.map((g, i) => (
-            <Txt key={g} size={20} color={pal.tokens[SUIT_TOKENS[i]!]}>
-              {g}
-            </Txt>
+            <SuitIcon key={g} suit={i} size={20} color={pal.tokens[SUIT_TOKENS[i]!]!} />
           ))}
         </View>
       </View>

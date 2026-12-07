@@ -22,8 +22,8 @@ export type Palette = {
 };
 
 const LIGHT_TOKENS = {
-  '--s-spade': '#6B5BE0',
-  '--s-club': '#1E9A82',
+  '--s-spade': '#23232F',
+  '--s-club': '#2E9A3E',
   '--s-diamond': '#2F7FE0',
   '--s-heart': '#E0504A',
   '--s-star': '#D79A1F',
@@ -35,8 +35,8 @@ const LIGHT_TOKENS = {
 };
 
 const DARK_TOKENS = {
-  '--s-spade': '#9A8DFF',
-  '--s-club': '#3CC4A6',
+  '--s-spade': '#E6E4F0',
+  '--s-club': '#4CC75C',
   '--s-diamond': '#5AA2FF',
   '--s-heart': '#FF6E68',
   '--s-star': '#F2BB44',

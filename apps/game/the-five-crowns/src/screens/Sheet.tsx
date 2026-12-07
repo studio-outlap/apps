@@ -37,15 +37,13 @@ export function SheetPanel({
   open,
   onClose,
   onSavedNew,
-  onUndo,
 }: {
   g: Game;
   open: SheetOpen;
   onClose: () => void;
   onSavedNew: (last: boolean) => void;
-  onUndo: () => void;
 }) {
-  const { tr, pal, update, buzz, showToast } = useApp();
+  const { tr, pal, update, buzz } = useApp();
   const { t, tn } = tr;
   const [st, setSt] = useState<Stacked>(() => ({ sheet: build(g, open), focus: -1, stash: null }));
   const s = st.sheet;
@@ -82,7 +80,6 @@ export function SheetPanel({
     const ng = next.games.find((x) => x.id === g.id);
     if (!ng) return;
     if (s.mode === 'edit') {
-      showToast(t('toast.fixed', { n: r + 1 }));
       if (st.stash) {
         // Retour à la saisie en cours, sans perdre ce qui était tapé.
         setSt(st.stash);
@@ -90,11 +87,9 @@ export function SheetPanel({
       return;
     }
     const last = ng.rounds.length >= 11;
+    // Pas de message après l'enregistrement (demande du propriétaire) :
+    // « Annuler la dernière manche » reste disponible dans le menu ⋯.
     onSavedNew(last);
-    showToast(last ? t('toast.last') : t('toast.saved', { n: r + 1 }), {
-      label: t('undo'),
-      run: onUndo,
-    });
   };
 
   const values = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].filter((v) => v !== r + 3);
@@ -109,17 +104,6 @@ export function SheetPanel({
         s.mode === 'edit'
           ? t('sheet.edit', { n: r + 1 })
           : t('sheet.new', { n: r + 1, wl: t('wild.lc', { w: tr.wildName(r) }) })
-      }
-      headerExtra={
-        s.mode === 'edit' || r === 0 ? null : (
-          <Btn
-            sm
-            ghost
-            label={t('sheet.prev', { n: r })}
-            style={{ marginTop: 10 }}
-            onPress={() => setSt((o) => ({ sheet: editSheet(g, r - 1), focus: -1, stash: o }))}
-          />
-        )
       }
       footer={
         <View>
