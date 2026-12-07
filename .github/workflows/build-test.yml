@@ -105,7 +105,10 @@ jobs:
             exit 1
           fi
           printf '%s' "$KS" | base64 -d > app/studio-outlap.jks
+          # Le gradle.properties généré par Expo ne finit pas par un retour à la ligne :
+          # sans la ligne vide, notre 1re propriété se collerait à la dernière des siennes.
           {
+            echo ""
             echo "STUDIO_OUTLAP_STORE_FILE=studio-outlap.jks"
             echo "STUDIO_OUTLAP_STORE_PASSWORD=$KS_PW"
             echo "STUDIO_OUTLAP_KEY_ALIAS=$KS_ALIAS"
