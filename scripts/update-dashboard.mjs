@@ -15,7 +15,8 @@ import { allApps } from './list-apps.mjs';
 const releases = JSON.parse(process.argv[2] || '[]');
 const lastAction = process.argv[3] || '';
 
-const README = 'README.md';
+// Chemin du README à modifier (le workflow pointe sur la copie de la branche main).
+const README = process.env.DASHBOARD_README || 'README.md';
 const START = '<!-- DASHBOARD:START -->';
 const END = '<!-- DASHBOARD:END -->';
 

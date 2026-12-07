@@ -270,8 +270,12 @@ jobs:
     if: always() && needs.detecter.outputs.aucune == 'non'
     runs-on: ubuntu-latest
     steps:
+      # Les scripts et la liste des apps viennent du commit construit (develop) ;
+      # le README à modifier vient de la branche main, copiée dans branche-main/.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { ref: main, fetch-depth: 1 }
+        with: { fetch-depth: 1 }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 1, path: branche-main }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - name: Récupérer la liste des versions
@@ -286,8 +290,9 @@ jobs:
           ETAT='${{ needs.construire.result }}'
           QUAND=$(TZ=Europe/Paris date '+%d/%m %H:%M')
           if [ "$ETAT" = "success" ]; then ACTION="Build TEST réussi · $QUAND"; else ACTION="🔴 Build TEST en échec · $QUAND"; fi
-          node scripts/update-dashboard.mjs "$RELEASES" "$ACTION"
+          DASHBOARD_README=branche-main/README.md node scripts/update-dashboard.mjs "$RELEASES" "$ACTION"
       - name: Publier le tableau
+        working-directory: branche-main
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
