@@ -10,7 +10,7 @@ Chaque app est téléchargeable ici, se met à jour toute seule, et fonctionne h
 
 | App | PROD (famille) | TEST (en cours) | État | Dernière action |
 |---|---|---|---|---|
-| Les 5 Rois | — | — | ⚪ Pas encore publiée | Mise en place du dépôt |
+| Les 5 Rois | — | — | ⚪ Pas encore publiée | 🔴 Build TEST en échec · 07/12 22:14 |
 
 <!-- DASHBOARD:END -->
 
