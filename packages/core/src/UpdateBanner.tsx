@@ -54,8 +54,8 @@ export function UpdateBanner({ theme }: { theme: Theme }) {
       ) : null}
       {failed ? (
         <Text style={[styles.notes, { color: theme.bad }]}>
-          La mise à jour n'a pas pu s'installer. Vérifie que « Installer des applications
-          inconnues » est autorisé pour cette app dans les réglages Android, puis réessaie.
+          La mise à jour n'a pas pu s'installer. Vérifie que « Installer des applications inconnues
+          » est autorisé pour cette app dans les réglages Android, puis réessaie.
         </Text>
       ) : null}
       <Pressable
@@ -67,7 +67,8 @@ export function UpdateBanner({ theme }: { theme: Theme }) {
           <View style={styles.row}>
             <ActivityIndicator color={theme.bg} />
             <Text style={[styles.btnTxt, { color: theme.bg }]}>
-              {' '}Téléchargement… {Math.round(ratio * 100)} %
+              {' '}
+              Téléchargement… {Math.round(ratio * 100)} %
             </Text>
           </View>
         ) : (

@@ -7,11 +7,11 @@ import type { Theme } from './theme';
 /** Écran « À propos », identique dans toutes les apps. */
 export function AboutScreen({ theme }: { theme: Theme }) {
   const releasesUrl = `https://github.com/${repo()}/releases`;
-  const rows: Array<[string, string]> = [
+  const rows: [string, string][] = [
     ['Application', displayName()],
     ['Version', appVersion()],
-    ...(isTest() ? ([['Build de test', `n°${buildNumber()}`]] as Array<[string, string]>) : []),
-    ...(commit() ? ([['Code source', commit()]] as Array<[string, string]>) : []),
+    ...(isTest() ? ([['Build de test', `n°${buildNumber()}`]] as [string, string][]) : []),
+    ...(commit() ? ([['Code source', commit()]] as [string, string][]) : []),
     ['Nom technique', appSlug()],
   ];
 
@@ -31,9 +31,9 @@ export function AboutScreen({ theme }: { theme: Theme }) {
       <UpdateBanner theme={theme} />
 
       <Text style={[styles.p, { color: theme.muted }]}>
-        Cette application fonctionne hors ligne. Elle ne se connecte à internet que pour
-        vérifier s'il existe une nouvelle version, au maximum une fois par jour. Aucune
-        donnée n'est envoyée : tes parties restent sur ce téléphone.
+        Cette application fonctionne hors ligne. Elle ne se connecte à internet que pour vérifier
+        s'il existe une nouvelle version, au maximum une fois par jour. Aucune donnée n'est envoyée
+        : tes parties restent sur ce téléphone.
       </Text>
 
       <Pressable accessibilityRole="link" onPress={() => Linking.openURL(releasesUrl)}>
@@ -49,7 +49,13 @@ const styles = StyleSheet.create({
   wrap: { padding: 16, gap: 14, paddingBottom: 48 },
   h1: { fontSize: 26, fontWeight: '700' },
   card: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, gap: 12 },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 12,
+  },
   k: { fontSize: 14 },
   v: { fontSize: 14, fontWeight: '700', flexShrink: 1, textAlign: 'right' },
   p: { fontSize: 13, lineHeight: 20 },

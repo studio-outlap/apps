@@ -25,9 +25,7 @@ export default function App() {
               onPress={() => setScreen('home')}
               style={styles.back}
             >
-              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '700' }}>
-                ← Retour
-              </Text>
+              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '700' }}>← Retour</Text>
             </Pressable>
             <AboutScreen theme={theme} />
           </View>
@@ -37,13 +35,7 @@ export default function App() {
   );
 }
 
-function Home({
-  theme,
-  onAbout,
-}: {
-  theme: ReturnType<typeof themeFor>;
-  onAbout: () => void;
-}) {
+function Home({ theme, onAbout }: { theme: ReturnType<typeof themeFor>; onAbout: () => void }) {
   return (
     <ScrollView contentContainerStyle={styles.wrap}>
       <Text style={[styles.crown, { color: theme.accentInk }]}>♛</Text>
@@ -64,9 +56,9 @@ function Home({
       <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <Text style={[styles.cardTitle, { color: theme.fg }]}>Installation en cours</Text>
         <Text style={[styles.cardText, { color: theme.muted }]}>
-          Cette première version sert à vérifier que la fabrication, la signature et la
-          mise à jour automatique fonctionnent bien sur ton téléphone. Les écrans de jeu
-          arriveront par les prochaines mises à jour, directement ici.
+          Cette première version sert à vérifier que la fabrication, la signature et la mise à jour
+          automatique fonctionnent bien sur ton téléphone. Les écrans de jeu arriveront par les
+          prochaines mises à jour, directement ici.
         </Text>
       </View>
 
@@ -91,7 +83,13 @@ const styles = StyleSheet.create({
   card: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 8, marginTop: 6 },
   cardTitle: { fontSize: 17, fontWeight: '700' },
   cardText: { fontSize: 14, lineHeight: 21 },
-  btn: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
+  btn: {
+    minHeight: 52,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 14,
+  },
   btnTxt: { fontSize: 17, fontWeight: '700' },
   back: { paddingHorizontal: 16, paddingTop: 10 },
 });

@@ -274,6 +274,44 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token) n'est commité.
 
+### Qualité et revue de code (gratuit)
+
+**Pendant que Claude Code écrit le code**
+- Plugin officiel `security-guidance` installé au niveau du projet
+  (`/plugin install security-guidance@claude-plugins-official`, portée « project »).
+- Fichier `.claude/claude-security-guidance.md` décrivant les risques propres à ce projet :
+  dépôt et APK publics (aucun secret, jeton ou clé dans le code ni dans une app) ;
+  la mise à jour intégrée ne télécharge que depuis les releases de `studio-outlap/apps` en HTTPS ;
+  le workflow `issue_comment` ne réagit qu'au propriétaire `studio-outlap` ;
+  workflows avec permissions minimales, jamais de code de fork exécuté avec des secrets.
+- Avant chaque promotion en PROD : lancer `/security-review` et corriger ce qu'il trouve.
+
+**Outils dans le projet**
+- ESLint avec la config officielle Expo (`npx expo lint`, `eslint-config-expo`, format flat).
+- Prettier pour le formatage (`eslint-config-prettier` pour éviter les conflits).
+- TypeScript en mode `strict`.
+- Tests avec `jest-expo` : au minimum sur la logique métier (calculs de points, règles du jeu)
+  et sur la comparaison de versions de la mise à jour intégrée.
+- `npx expo-doctor` pour vérifier la cohérence des dépendances Expo.
+- Scripts racine : `lint`, `format`, `typecheck`, `test`, et `check` qui lance tout.
+
+**Contrôles automatiques dans les workflows**
+- Le build TEST et la promotion PROD lancent d'abord `check` (lint, format, types, tests, expo-doctor).
+  Si un contrôle échoue : rien n'est publié, la fiche de validation passe en `etat:echec`
+  avec la raison.
+- Actions GitHub épinglées sur une version précise, `permissions:` minimales dans chaque workflow.
+
+**Sur GitHub (gratuit pour un dépôt public), à activer dans Settings → Security**
+- Dependabot : alertes de sécurité et mises à jour automatiques des dépendances
+  (regroupées, une fois par semaine, vers `develop`).
+- Détection des secrets + protection au push (bloque un push contenant une clé).
+- CodeQL (analyse du code JavaScript/TypeScript et des workflows).
+
+**Non utilisés pour l'instant**
+- Plugin `code-review` : il relit des pull requests, or ce projet n'en utilise pas
+  (travail sur `develop`, promotion vers `main`). À reconsidérer si quelqu'un d'autre contribue.
+- Skill de design (ex. Impeccable) : sujet design, pas qualité du code ; à ajouter séparément.
+
 ## 8. Créer une nouvelle app
 
 1. Demander le nom au propriétaire et lui proposer un nom technique en anglais

@@ -1,0 +1,300 @@
+name: Build TEST
+
+# Chaque push sur develop fabrique une version TEST des apps concernées,
+# la signe, la publie en pre-release et ouvre une fiche de validation.
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: build-test
+  cancel-in-progress: false
+
+jobs:
+  detecter:
+    name: Quelles apps ont changé ?
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.detect.outputs.apps }}
+      aucune: ${{ steps.detect.outputs.aucune }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 2 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - id: detect
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            FICHIERS=""
+          else
+            FICHIERS=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || echo "")
+          fi
+          APPS=$(node scripts/list-apps.mjs $FICHIERS)
+          echo "apps=$APPS" >> "$GITHUB_OUTPUT"
+          if [ "$APPS" = "[]" ]; then echo "aucune=oui" >> "$GITHUB_OUTPUT"; else echo "aucune=non" >> "$GITHUB_OUTPUT"; fi
+          echo "Apps concernées : $APPS"
+
+  verifier:
+    name: Tests automatiques
+    needs: detecter
+    if: needs.detecter.outputs.aucune == 'non'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: Contrôles qualité (lint, format, types, tests, expo-doctor)
+        run: npm run check
+
+  construire:
+    name: Fabriquer ${{ matrix.app.displayName }}
+    needs: [detecter, verifier]
+    if: needs.detecter.outputs.aucune == 'non'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.detecter.outputs.apps) }}
+    env:
+      APP_VARIANT: test
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      GIT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Version affichée
+        id: v
+        run: |
+          V=$(node -p "require('./${{ matrix.app.dir }}/package.json').version")
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+
+      - name: Préparer le projet Android
+        working-directory: ${{ matrix.app.dir }}
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Brancher la clé de signature
+        run: node scripts/setup-signing.mjs "${{ matrix.app.dir }}"
+
+      - name: Déposer la clé (depuis les secrets)
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::error::Le secret ANDROID_KEYSTORE_BASE64 est absent. Ajoute les 3 secrets dans Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          printf '%s' "$KS" | base64 -d > app/studio-outlap.jks
+          {
+            echo "STUDIO_OUTLAP_STORE_FILE=studio-outlap.jks"
+            echo "STUDIO_OUTLAP_STORE_PASSWORD=$KS_PW"
+            echo "STUDIO_OUTLAP_KEY_ALIAS=$KS_ALIAS"
+          } >> gradle.properties
+
+      - name: Compiler l'APK
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+        run: ./gradlew assembleRelease --no-daemon -q
+
+      - name: Vérifier la signature
+        working-directory: ${{ matrix.app.dir }}/android
+        run: |
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          if [ -z "$APK" ]; then echo "::error::Aucun APK produit."; exit 1; fi
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK" | grep -i "SHA-256 digest" || true
+          EMPREINTE=$("$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK" | grep -i "certificate SHA-256" | tr 'a-z' 'A-Z' | tr -d ' ' | sed 's/.*://')
+          ATTENDU=$(echo "91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB" | tr -d ':')
+          if [ "$EMPREINTE" != "$ATTENDU" ]; then
+            echo "::error::L'APK n'est pas signé avec la clé Studio Outlap (empreinte $EMPREINTE)."
+            exit 1
+          fi
+          echo "Signature vérifiée."
+          cp "$APK" "${{ github.workspace }}/${{ matrix.app.slug }}-test-${{ github.run_number }}.apk"
+
+      - name: Nettoyer la clé
+        if: always()
+        run: rm -f "${{ matrix.app.dir }}/android/app/studio-outlap.jks"
+
+      - name: Liste des changements
+        id: notes
+        env:
+          SLUG: ${{ matrix.app.slug }}
+        run: |
+          DERNIERE=$(git tag -l "$SLUG-v*" --sort=-v:refname | head -1)
+          if [ -n "$DERNIERE" ]; then PORTEE="$DERNIERE..HEAD"; else PORTEE="-15"; fi
+          {
+            echo "notes<<FIN"
+            git log --no-merges --pretty='- %s' $PORTEE -- "${{ matrix.app.dir }}" packages/ | head -25
+            echo "FIN"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Publier la pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ matrix.app.slug }}
+          NOM: ${{ matrix.app.displayName }}
+        run: |
+          TAG="$SLUG-test-${{ github.run_number }}"
+          CORPS=$(cat <<EOF
+          Version de test de **$NOM**, à installer uniquement sur le téléphone du propriétaire.
+          Elle s'installe à côté de la version de la famille, sans toucher à ses données.
+
+          Commit : \`${GITHUB_SHA:0:7}\`
+
+          ### Changements
+          ${{ steps.notes.outputs.notes }}
+          EOF
+          )
+          gh release create "$TAG" "${{ github.workspace }}/$SLUG-test-${{ github.run_number }}.apk" \
+            --prerelease --title "$NOM TEST n°${{ github.run_number }}" --notes "$CORPS" --target "$GITHUB_SHA"
+
+      - name: Fiche de validation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ matrix.app.slug }}
+          NOM: ${{ matrix.app.displayName }}
+        run: |
+          N=${{ github.run_number }}
+          gh label create "validation" --color 0E8A16 --description "Fiche à valider" 2>/dev/null || true
+          gh label create "app:$SLUG" --color 1D76DB 2>/dev/null || true
+          for L in build en-test promotion en-prod echec; do
+            gh label create "etat:$L" --color FBCA04 2>/dev/null || true
+          done
+
+          ANCIENNES=$(gh issue list --label "validation" --label "app:$SLUG" --state open --json number --jq '.[].number')
+
+          CORPS=$(cat <<EOF
+          **$NOM — version de test n°$N**
+
+          - APK : https://github.com/$GITHUB_REPOSITORY/releases/tag/$SLUG-test-$N
+          - Commit : \`${GITHUB_SHA:0:7}\`
+
+          ### Changements depuis la dernière version de la famille
+          ${{ steps.notes.outputs.notes }}
+
+          ---
+          Pour publier cette version pour la famille, commente \`/valider\` ci-dessous.
+          Pour la refuser, commente \`/refuser\` suivi de ce qui ne va pas.
+          EOF
+          )
+          NOUVELLE=$(gh issue create --title "Valider $NOM TEST n°$N" \
+            --label "validation" --label "app:$SLUG" --label "etat:en-test" \
+            --body "$CORPS" --json number --jq .number 2>/dev/null \
+            || gh issue create --title "Valider $NOM TEST n°$N" \
+               --label "validation" --label "app:$SLUG" --label "etat:en-test" --body "$CORPS")
+          echo "Fiche créée : $NOUVELLE"
+
+          for A in $ANCIENNES; do
+            gh issue comment "$A" --body "Remplacée par la version de test n°$N."
+            gh issue close "$A" 2>/dev/null || true
+          done
+
+      - name: Ne garder que les 5 dernières versions de test
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: ${{ matrix.app.slug }}
+        run: |
+          gh release list --limit 100 --json tagName,isPrerelease \
+            --jq ".[] | select(.isPrerelease) | select(.tagName | startswith(\"$SLUG-test-\")) | .tagName" \
+            | sort -t- -k4 -n -r | tail -n +6 | while read -r T; do
+              echo "Suppression de $T"
+              gh release delete "$T" --yes --cleanup-tag 2>/dev/null || true
+            done
+
+  echec:
+    name: Signaler l'échec sur les fiches de validation
+    needs: [detecter, verifier, construire]
+    if: always() && needs.detecter.outputs.aucune == 'non' && (needs.verifier.result == 'failure' || needs.construire.result == 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 1 }
+      - name: Passer les fiches concernées en etat:echec
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPS: ${{ needs.detecter.outputs.apps }}
+          RES_VERIF: ${{ needs.verifier.result }}
+          RES_BUILD: ${{ needs.construire.result }}
+        run: |
+          if [ "$RES_VERIF" = "failure" ]; then
+            RAISON="les contrôles qualité (lint, format, types, tests, expo-doctor) ont échoué"
+          else
+            RAISON="la fabrication ou la signature de l'APK a échoué"
+          fi
+          LIEN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          CORPS="🔴 **Rien n'a été publié.** Le build TEST a échoué : $RAISON.
+
+          Détail complet : $LIEN"
+
+          for SLUG in $(echo "$APPS" | node -e "
+            let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{
+              for (const a of JSON.parse(d||'[]')) console.log(a.slug);
+            });
+          "); do
+            gh label create "etat:echec" --color B60205 2>/dev/null || true
+            for N in $(gh issue list --label validation --label "app:$SLUG" --state open --json number --jq '.[].number'); do
+              gh issue comment "$N" --body "$CORPS"
+              for L in build en-test promotion en-prod; do
+                gh issue edit "$N" --remove-label "etat:$L" 2>/dev/null || true
+              done
+              gh issue edit "$N" --add-label "etat:echec"
+              echo "Fiche #$N marquée en échec pour $SLUG."
+            done
+          done
+
+  tableau:
+    name: Mettre à jour le tableau de bord
+    needs: [detecter, construire]
+    if: always() && needs.detecter.outputs.aucune == 'non'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 1 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Récupérer la liste des versions
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release list --limit 100 --json tagName,isPrerelease,publishedAt,isDraft > /tmp/rel.json
+      - name: Recalculer le tableau
+        run: |
+          RELEASES=$(node -e "
+            const r=require('/tmp/rel.json');
+            console.log(JSON.stringify(r.map(x=>({tag_name:x.tagName,prerelease:x.isPrerelease,draft:x.isDraft,published_at:x.publishedAt}))));
+          ")
+          ETAT='${{ needs.construire.result }}'
+          QUAND=$(TZ=Europe/Paris date '+%d/%m %H:%M')
+          if [ "$ETAT" = "success" ]; then ACTION="Build TEST réussi · $QUAND"; else ACTION="🔴 Build TEST en échec · $QUAND"; fi
+          node scripts/update-dashboard.mjs "$RELEASES" "$ACTION"
+      - name: Publier le tableau
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet README.md; then
+            git add README.md
+            git commit -m "Tableau de bord : mise à jour automatique [skip ci]"
+            git push origin main
+          else
+            echo "Tableau déjà à jour."
+          fi
