@@ -185,9 +185,11 @@ jobs:
               .map(x=>x.tagName.slice(p.length)).filter(s=>/^\d+\.\d+\.\d+$/.test(s))
               .map(s=>s.split(".").map(Number))
               .sort((a,b)=>b[0]-a[0]||b[1]-a[1]||b[2]-a[2]);
-            if(!v.length){process.stdout.write("1.0.0");return;}
-            let [X,Y,Z]=v[0];
-            if(t==="grosse"){X++;Y=0;Z=0}else if(t==="nouveautes"){Y++;Z=0}else{Z++}
+            let X=1,Y=0,Z=0;
+            if(v.length){
+              [X,Y,Z]=v[0];
+              if(t==="grosse"){X++;Y=0;Z=0}else if(t==="nouveautes"){Y++;Z=0}else{Z++}
+            }
             process.stdout.write([X,Y,Z].join("."));')
           IFS=. read -r X Y Z <<< "$VERSION"
           # versionCode Android : grandit toujours avec le numéro de version.
