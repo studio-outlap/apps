@@ -72,13 +72,19 @@ ou dans un module partagé que si **au moins deux apps** en ont besoin.
 | Élément | Règle |
 |---|---|
 | Nom du dossier | `apps/<type>/<nom-app>` en **anglais**, minuscules avec tirets (ex. `apps/game/the-five-crowns`) |
-| Identifiant de package | `com.studiooutlap.<nomapp>` (minuscules, sans tiret ni point dans `<nomapp>`) — **ne change JAMAIS** après la première version |
+| Identifiant de package | `com.studio_outlap.<nomapp>` (minuscules, sans tiret ni point dans `<nomapp>`) — **ne change JAMAIS** après la première version |
 | Préfixe de tag | `<nom-app>-v` (ex. `the-five-crowns-v1.2.0`) |
 | Nom de l'APK | `<nom-app>-<version>.apk` |
 | Version | `X.Y.Z` ; le `versionCode` est incrémenté automatiquement à chaque version |
 
 Changer l'identifiant de package ou la clé de signature casse les mises à jour :
 la famille devrait désinstaller puis réinstaller l'app.
+
+**Pourquoi `studio_outlap` avec un tiret bas :** Android interdit le tiret (`-`) dans un
+identifiant de package. `studio-outlap` s'écrit donc `studio_outlap` (le tiret bas est autorisé).
+Le préfixe est passé de `com.studiooutlap` à `com.studio_outlap` le 08/12/2026, à la demande du
+propriétaire, alors qu'aucun membre de la famille n'avait encore installé d'app : c'était la
+dernière occasion de le faire sans casser les mises à jour. Il ne change plus.
 
 ### Règle de nommage : technique en anglais, affichage en français
 
@@ -87,7 +93,7 @@ Chaque app a **deux noms**, et il ne faut pas les confondre :
 | | Langue | Sert à | Exemple |
 |---|---|---|---|
 | Nom technique (`<nom-app>`) | **anglais**, minuscules, tirets | dossier, préfixe de tag, nom d'APK | `the-five-crowns` |
-| Identifiant de package | **anglais**, minuscules, sans tiret | identité Android, définitive | `com.studiooutlap.thefivecrowns` |
+| Identifiant de package | **anglais**, minuscules, sans tiret (tiret bas dans `studio_outlap`) | identité Android, définitive | `com.studio_outlap.thefivecrowns` |
 | Nom affiché | **français** | ce que la famille voit sur le téléphone | `Les 5 Rois` |
 
 **Avant de créer une app, un dossier, un dépôt ou un identifiant, Claude Code
@@ -105,7 +111,7 @@ Chaque app existe en deux variantes, construites à partir du même code
 
 | | PROD (famille) | TEST (propriétaire uniquement) |
 |---|---|---|
-| Identifiant de package | `com.studiooutlap.<nomapp>` | `com.studiooutlap.<nomapp>.test` |
+| Identifiant de package | `com.studio_outlap.<nomapp>` | `com.studio_outlap.<nomapp>.test` |
 | Nom affiché | `Les 5 Rois` | `Les 5 Rois TEST` |
 | Icône | normale | même icône avec un bandeau « TEST » bien visible |
 | Bandeau dans l'app | aucun | bandeau discret « Version de test · <commit> » |
@@ -335,7 +341,7 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 
 | App | Dossier | Identifiant de package | Dernière version |
 |---|---|---|---|
-| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studiooutlap.thefivecrowns` | — |
+| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | 1.0.1 (ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
 
 ## 11. Quand sortir une app dans son propre dépôt
 
@@ -361,7 +367,8 @@ de signature, et prévoir comment les apps déjà installées trouveront leurs m
 - Google prévoit d'étendre la validation des développeurs à toutes les apps à partir de 2027.
   Ce jour-là : créer un compte gratuit « distribution limitée » sur l'Android Developer Console
   (jusqu'à 50 appareils par app), puis enregistrer chaque identifiant de package avec l'empreinte
-  SHA-256 de la clé (section 7). Les variantes TEST (`….test`) sont des apps distinctes pour
+  SHA-256 de la clé (section 7), par ex. `com.studio_outlap.thefivecrowns`. Les variantes TEST
+  (`com.studio_outlap.<nomapp>.test`) sont des apps distinctes pour
   Google : elles devront aussi être enregistrées et comptent dans le plafond d'apps.
 - Si un jour une app doit être publique : compte Google Play (25 $ une fois).
 - Références :
