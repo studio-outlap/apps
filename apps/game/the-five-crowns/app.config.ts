@@ -1,4 +1,5 @@
 import type { ExpoConfig } from 'expo/config';
+import { withGradleProperties, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * Configuration de l'app. Une seule base de code, deux variantes :
@@ -16,6 +17,21 @@ const isTest = process.env.APP_VARIANT === 'test';
 const versionCode = Number(process.env.ANDROID_VERSION_CODE ?? '1');
 const version = process.env.APP_VERSION ?? '0.1.0';
 const commit = (process.env.GIT_SHA ?? '').slice(0, 7);
+
+/**
+ * Ne compile le moteur que pour les processeurs des téléphones : ARM 64 bits (presque tous)
+ * et ARM 32 bits (vieux modèles, entrée de gamme). Les versions x86 (ordinateurs,
+ * Chromebooks) doublaient le poids de l'APK pour rien : environ 36 Mo au lieu de 74.
+ */
+const ARCHITECTURES = 'arm64-v8a,armeabi-v7a';
+const withPhoneArchitectures: ConfigPlugin = (cfg) =>
+  withGradleProperties(cfg, (c) => {
+    c.modResults = c.modResults.filter(
+      (p) => !(p.type === 'property' && p.key === 'reactNativeArchitectures'),
+    );
+    c.modResults.push({ type: 'property', key: 'reactNativeArchitectures', value: ARCHITECTURES });
+    return c;
+  });
 
 const config: ExpoConfig = {
   name: isTest ? `${DISPLAY_NAME} TEST` : DISPLAY_NAME,
@@ -59,4 +75,4 @@ const config: ExpoConfig = {
   },
 };
 
-export default config;
+export default withPhoneArchitectures(config);
