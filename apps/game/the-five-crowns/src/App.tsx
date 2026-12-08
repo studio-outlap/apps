@@ -1,97 +1,154 @@
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+/** Racine de l'app : polices, données enregistrées, thème, navigation et panneaux. */
+// Une graisse par import : seules les polices utilisées entrent dans l'APK.
+import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
+import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
+import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
+import { Fredoka_500Medium } from '@expo-google-fonts/fredoka/500Medium';
+import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
+import { Fredoka_700Bold } from '@expo-google-fonts/fredoka/700Bold';
+import { TestBanner, UpdateBanner } from '@studio-outlap/core';
+import { useFonts } from 'expo-font';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
-import { AboutScreen, TestBanner, UpdateBanner, themeFor } from '@studio-outlap/core';
-
-type Screen = 'home' | 'about';
+import * as SystemUI from 'expo-system-ui';
+import React, { useEffect, useState } from 'react';
+import { BackHandler, Platform, useColorScheme, View } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { State } from './logic/types';
+import { About, LangScreen, Settings, SizeScreen, ThemeScreen } from './screens/Settings';
+import { GameScreen } from './screens/Game';
+import { History } from './screens/History';
+import { Home } from './screens/Home';
+import { PanelsProvider } from './screens/panels';
+import { GroupScreen, Players } from './screens/Players';
+import { RulesScreen } from './screens/Rules';
+import { Setup } from './screens/Setup';
+import { AppProvider, loadState, useApp } from './state/AppState';
+import { BACK, NavProvider, useNav, type View as ViewName } from './state/Nav';
+import { ToastHost } from './ui/layout';
+import { coreTheme, DARK, LIGHT } from './ui/theme';
 
 export default function App() {
+  const [fontsOk, fontsErr] = useFonts({
+    Fredoka_500Medium,
+    Fredoka_600SemiBold,
+    Fredoka_700Bold,
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_700Bold,
+  });
+  const [initial, setInitial] = useState<State | null>(null);
   const scheme = useColorScheme();
-  const theme = themeFor(scheme === 'dark' ? 'dark' : 'light');
-  const [screen, setScreen] = useState<Screen>('home');
 
+  useEffect(() => {
+    let alive = true;
+    loadState().then((s) => alive && setInitial(s));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Sans les polices (cas très rare), l'app démarre quand même avec celles du téléphone.
+  if (!initial || (!fontsOk && !fontsErr)) {
+    return <View style={{ flex: 1, backgroundColor: (scheme === 'dark' ? DARK : LIGHT).bg }} />;
+  }
   return (
     <SafeAreaProvider>
-      <SafeAreaView style={{ flex: 1, backgroundColor: theme.bg }}>
-        <StatusBar style={theme.name === 'dark' ? 'light' : 'dark'} />
-        <TestBanner theme={theme} />
-        {screen === 'home' ? (
-          <Home theme={theme} onAbout={() => setScreen('about')} />
-        ) : (
-          <View style={{ flex: 1 }}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setScreen('home')}
-              style={styles.back}
-            >
-              <Text style={{ color: theme.accent, fontSize: 16, fontWeight: '700' }}>
-                ← Retour
-              </Text>
-            </Pressable>
-            <AboutScreen theme={theme} />
-          </View>
-        )}
-      </SafeAreaView>
+      <AppProvider initial={initial}>
+        <NavProvider>
+          <PanelsProvider>
+            <Root />
+          </PanelsProvider>
+        </NavProvider>
+      </AppProvider>
     </SafeAreaProvider>
   );
 }
 
-function Home({
-  theme,
-  onAbout,
-}: {
-  theme: ReturnType<typeof themeFor>;
-  onAbout: () => void;
-}) {
+const KEEP_AWAKE_TAG = 'partie';
+
+function Root() {
+  const { s, pal } = useApp();
+  const { ui, go } = useNav();
+  const insets = useSafeAreaInsets();
+  const view = ui.view;
+
+  // Fond de la fenêtre Android (visible derrière le clavier et pendant les transitions).
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(pal.bg).catch(() => {});
+  }, [pal.bg]);
+
+  // Garder l'écran allumé pendant une partie (réglage « Confort »).
+  const awake = s.awake && view === 'game';
+  useEffect(() => {
+    if (!awake) return;
+    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
+    return () => {
+      try {
+        deactivateKeepAwake(KEEP_AWAKE_TAG);
+      } catch {
+        /* rien à libérer */
+      }
+    };
+  }, [awake]);
+
+  // Bouton retour d'Android = bouton ← de l'écran (les panneaux se ferment d'eux-mêmes).
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const to = BACK[view];
+      if (!to) return false;
+      go(to);
+      return true;
+    });
+    return () => sub.remove();
+  }, [view, go]);
+
   return (
-    <ScrollView contentContainerStyle={styles.wrap}>
-      <Text style={[styles.crown, { color: theme.accentInk }]}>♛</Text>
-      <Text style={[styles.h1, { color: theme.fg }]}>Les 5 Rois</Text>
-      <Text style={[styles.sub, { color: theme.muted }]}>
-        Le compteur de points du jeu de cartes.
-      </Text>
-      <View style={styles.suits}>
-        {['♠', '♣', '♦', '♥', '★'].map((s) => (
-          <Text key={s} style={[styles.suit, { color: theme.accent }]}>
-            {s}
-          </Text>
-        ))}
-      </View>
-
-      <UpdateBanner theme={theme} />
-
-      <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-        <Text style={[styles.cardTitle, { color: theme.fg }]}>Installation en cours</Text>
-        <Text style={[styles.cardText, { color: theme.muted }]}>
-          Cette première version sert à vérifier que la fabrication, la signature et la
-          mise à jour automatique fonctionnent bien sur ton téléphone. Les écrans de jeu
-          arriveront par les prochaines mises à jour, directement ici.
-        </Text>
-      </View>
-
-      <Pressable
-        accessibilityRole="button"
-        onPress={onAbout}
-        style={[styles.btn, { backgroundColor: theme.accent }]}
+    <View style={{ flex: 1, backgroundColor: pal.bg, paddingTop: insets.top }}>
+      <StatusBar style={pal.dark ? 'light' : 'dark'} />
+      <TestBanner theme={coreTheme(pal)} />
+      {/* Monté une seule fois : la mise à jour trouvée reste proposée sur l'accueil. */}
+      <View
+        style={view === 'home' ? { paddingHorizontal: 16, paddingTop: 8 } : { display: 'none' }}
       >
-        <Text style={[styles.btnTxt, { color: theme.bg }]}>À propos</Text>
-      </Pressable>
-    </ScrollView>
+        <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}>
+          <UpdateBanner theme={coreTheme(pal)} />
+        </View>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Router view={view} />
+      </View>
+      <ToastHost />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: { padding: 20, gap: 10, alignItems: 'stretch', paddingBottom: 48 },
-  crown: { fontSize: 52, textAlign: 'center' },
-  h1: { fontSize: 34, fontWeight: '700', textAlign: 'center' },
-  sub: { fontSize: 15, textAlign: 'center' },
-  suits: { flexDirection: 'row', justifyContent: 'center', gap: 14, marginVertical: 10 },
-  suit: { fontSize: 22 },
-  card: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 8, marginTop: 6 },
-  cardTitle: { fontSize: 17, fontWeight: '700' },
-  cardText: { fontSize: 14, lineHeight: 21 },
-  btn: { minHeight: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginTop: 14 },
-  btnTxt: { fontSize: 17, fontWeight: '700' },
-  back: { paddingHorizontal: 16, paddingTop: 10 },
-});
+function Router({ view }: { view: ViewName }) {
+  switch (view) {
+    case 'settings':
+      return <Settings />;
+    case 'setTheme':
+      return <ThemeScreen />;
+    case 'setLang':
+      return <LangScreen />;
+    case 'setSize':
+      return <SizeScreen />;
+    case 'about':
+      return <About />;
+    case 'rules':
+      return <RulesScreen />;
+    case 'history':
+      return <History />;
+    case 'players':
+      return <Players />;
+    case 'group':
+      return <GroupScreen />;
+    case 'setup':
+      return <Setup />;
+    case 'game':
+      return <GameScreen />;
+    default:
+      return <Home />;
+  }
+}

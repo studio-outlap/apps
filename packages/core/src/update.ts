@@ -1,4 +1,4 @@
-import * as FileSystem from 'expo-file-system';
+import { File, Paths } from 'expo-file-system';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Platform } from 'react-native';
 import { appSlug, appVersion, buildNumber, isTest, repo } from './variant';
@@ -37,20 +37,22 @@ export async function checkForUpdate(): Promise<Available | null> {
   if (!slug || Platform.OS !== 'android') return null;
 
   let releases: GhRelease[];
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     const res = await fetch(`https://api.github.com/repos/${repo()}/releases?per_page=30`, {
       headers: { Accept: 'application/vnd.github+json' },
       signal: ctrl.signal,
     });
-    clearTimeout(timer);
     if (!res.ok) return null;
     const json: unknown = await res.json();
     if (!Array.isArray(json)) return null;
     releases = json as GhRelease[];
   } catch {
     return null;
+  } finally {
+    // Toujours libérer le minuteur, même si la requête a échoué.
+    clearTimeout(timer);
   }
 
   return isTest() ? newestTest(slug, releases) : newestProd(slug, releases);
@@ -87,12 +89,33 @@ function newestTest(slug: string, releases: GhRelease[]): Available | null {
   if (!best || best.n <= mine) return null;
   const url = apkOf(best.r);
   if (!url) return null;
-  return { label: `n°${best.n}`, apkUrl: url, notes: best.r.body ?? '', pageUrl: best.r.html_url ?? '' };
+  return {
+    label: `n°${best.n}`,
+    apkUrl: url,
+    notes: best.r.body ?? '',
+    pageUrl: best.r.html_url ?? '',
+  };
 }
 
 export type DownloadResult =
-  | { ok: true }
-  | { ok: false; reason: 'telechargement' | 'installation' };
+  { ok: true } | { ok: false; reason: 'adresse' | 'telechargement' | 'installation' };
+
+/**
+ * Vérifie que l'APK vient bien des releases de NOTRE dépôt, en HTTPS.
+ * Sans ce contrôle, une réponse inattendue de l'API pourrait faire installer
+ * n'importe quel fichier : on refuse tout ce qui ne correspond pas exactement.
+ */
+export function isTrustedApkUrl(apkUrl: string): boolean {
+  try {
+    const u = new URL(apkUrl);
+    if (u.protocol !== 'https:') return false;
+    if (u.hostname !== 'github.com') return false;
+    if (!u.pathname.startsWith(`/${repo()}/releases/download/`)) return false;
+    return u.pathname.toLowerCase().endsWith('.apk');
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Télécharge l'APK puis ouvre l'installeur Android.
@@ -102,24 +125,26 @@ export async function downloadAndInstall(
   apkUrl: string,
   onProgress?: (ratio: number) => void,
 ): Promise<DownloadResult> {
-  const target = `${FileSystem.cacheDirectory}mise-a-jour.apk`;
+  if (!isTrustedApkUrl(apkUrl)) return { ok: false, reason: 'adresse' };
+
+  const cible = new File(Paths.cache, 'mise-a-jour.apk');
   try {
     try {
-      await FileSystem.deleteAsync(target, { idempotent: true });
+      cible.delete();
     } catch {
-      /* sans effet */
+      /* le fichier n'existait pas : sans effet */
     }
-    const task = FileSystem.createDownloadResumable(apkUrl, target, {}, (p) => {
-      if (onProgress && p.totalBytesExpectedToWrite > 0) {
-        onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
-      }
-    });
-    const done = await task.downloadAsync();
-    if (!done?.uri) return { ok: false, reason: 'telechargement' };
 
-    const content = await FileSystem.getContentUriAsync(done.uri);
+    const fichier = await File.downloadFileAsync(apkUrl, cible, {
+      idempotent: true,
+      onProgress: (p) => {
+        if (onProgress && p.totalBytes > 0) onProgress(p.bytesWritten / p.totalBytes);
+      },
+    });
+    if (!fichier.exists) return { ok: false, reason: 'telechargement' };
+
     await IntentLauncher.startActivityAsync('android.intent.action.INSTALL_PACKAGE', {
-      data: content,
+      data: fichier.contentUri,
       flags: 1, // FLAG_GRANT_READ_URI_PERMISSION
     });
     return { ok: true };

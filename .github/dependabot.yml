@@ -1,0 +1,37 @@
+# Mises à jour automatiques des dépendances, regroupées, une fois par semaine,
+# proposées sur la branche de travail `develop` (jamais directement en PROD).
+version: 2
+updates:
+  # Librairies npm (racine + workspaces packages/* et apps/*/*)
+  - package-ecosystem: npm
+    directory: '/'
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Paris
+    open-pull-requests-limit: 3
+    groups:
+      # Un seul lot pour tout : plus simple à relire.
+      toutes-les-librairies:
+        patterns: ['*']
+    commit-message:
+      prefix: 'deps'
+
+  # Actions utilisées par les workflows GitHub (épinglées sur un commit précis :
+  # Dependabot met à jour le commit ET le commentaire de version).
+  - package-ecosystem: github-actions
+    directory: '/'
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Europe/Paris
+    open-pull-requests-limit: 3
+    groups:
+      actions-github:
+        patterns: ['*']
+    commit-message:
+      prefix: 'deps'
