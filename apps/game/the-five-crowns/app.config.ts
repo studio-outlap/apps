@@ -9,7 +9,8 @@ import { withGradleProperties, type ConfigPlugin } from 'expo/config-plugins';
  */
 const APP_SLUG = 'the-five-crowns';
 const DISPLAY_NAME = 'Les 5 Rois';
-const PACKAGE = 'com.studiooutlap.thefivecrowns';
+// Android interdit le tiret dans un identifiant : « studio_outlap » avec un tiret bas.
+const PACKAGE = 'com.studio_outlap.thefivecrowns';
 
 const isTest = process.env.APP_VARIANT === 'test';
 
