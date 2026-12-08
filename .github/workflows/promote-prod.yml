@@ -1,0 +1,542 @@
+name: Promotion PROD
+
+# Publie pour la famille EXACTEMENT la version TEST validée par le propriétaire.
+#
+# Deux façons de la lancer, qui mènent à la même promotion :
+#   - workflow_dispatch : lancé par Claude Code (gh workflow run) après le dialogue de validation ;
+#   - issue_comment     : « /valider » du propriétaire sur la fiche de validation.
+# « /refuser <raison> » sur la fiche la passe en etat:echec, sans rien publier.
+#
+# Important : GitHub n'exécute un workflow « issue_comment » que s'il se trouve sur la
+# branche par défaut du dépôt (main). Ce fichier doit donc exister sur main.
+#
+# Garde-fous :
+#   - seul le compte studio-outlap peut valider ou refuser (tout autre auteur est ignoré) ;
+#   - seule la DERNIÈRE version TEST de l'app peut être promue (la fiche doit être la plus récente) ;
+#   - contrôles qualité (npm run check) avant toute fusion ou publication ;
+#   - signature vérifiée (empreinte de la clé Studio Outlap) ;
+#   - permissions minimales, job par job ; le texte des commentaires n'est jamais
+#     injecté dans une commande (il passe par des variables d'environnement).
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Nom technique de l'app (ex. the-five-crowns)"
+        required: true
+        type: string
+      type:
+        description: 'Type de version'
+        required: true
+        default: correctif
+        type: choice
+        options: [correctif, nouveautes, grosse]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+# Une seule promotion à la fois. Seules les demandes du propriétaire entrent dans la file :
+# un commentaire de quelqu'un d'autre ne peut donc pas évincer une promotion en attente.
+concurrency:
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.event.comment.user.login == 'studio-outlap') && 'promote-prod' || format('ignore-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+jobs:
+  preparer:
+    name: Préparer la promotion
+    # Filtre AVANT tout le reste : une fiche de validation (pas une pull request),
+    # un commentaire qui commence par /valider ou /refuser, écrit par studio-outlap.
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.actor == 'studio-outlap') ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request == null &&
+       github.event.issue.state == 'open' &&
+       github.event.comment.user.login == 'studio-outlap' &&
+       contains(github.event.issue.labels.*.name, 'validation') &&
+       (startsWith(github.event.comment.body, '/valider') || startsWith(github.event.comment.body, '/refuser')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      action: ${{ steps.lire.outputs.action }}
+      slug: ${{ steps.lire.outputs.slug }}
+      issue: ${{ steps.cible.outputs.issue }}
+      test: ${{ steps.cible.outputs.test }}
+      sha: ${{ steps.cible.outputs.sha }}
+      version: ${{ steps.cible.outputs.version }}
+      tag: ${{ steps.cible.outputs.tag }}
+      code: ${{ steps.cible.outputs.code }}
+      dir: ${{ steps.app.outputs.dir }}
+      nom: ${{ steps.app.outputs.nom }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Lire la demande
+        id: lire
+        env:
+          EVENT: ${{ github.event_name }}
+          IN_APP: ${{ inputs.app }}
+          IN_TYPE: ${{ inputs.type }}
+          CORPS: ${{ github.event.comment.body }}
+          LABELS: ${{ toJson(github.event.issue.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            ACTION=valider
+            SLUG="$IN_APP"
+            TYPE="$IN_TYPE"
+          else
+            # 1re ligne du commentaire seulement : « /valider [correctif|nouveautes|grosse] »
+            # ou « /refuser <raison> ». Le texte reste dans des variables, jamais exécuté.
+            LIGNE=$(printf '%s' "$CORPS" | head -n1 | tr -d '\r')
+            MOT=$(printf '%s' "$LIGNE" | awk '{print $1}')
+            ARG=$(printf '%s' "$LIGNE" | awk '{print tolower($2)}')
+            case "$MOT" in
+              /valider) ACTION=valider ;;
+              /refuser) ACTION=refuser ;;
+              *) echo "Commentaire ignoré."; echo "action=ignorer" >> "$GITHUB_OUTPUT"; exit 0 ;;
+            esac
+            case "$ARG" in
+              ""|correctif) TYPE=correctif ;;
+              nouveaute|nouveautes|nouveauté|nouveautés) TYPE=nouveautes ;;
+              grosse) TYPE=grosse ;;
+              *) TYPE=correctif ;;
+            esac
+            SLUG=$(printf '%s' "$LABELS" | node -e '
+              let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{
+                const l=(JSON.parse(d)||[]).find(x=>/^app:/.test(x));
+                process.stdout.write(l?l.slice(4):"");
+              });')
+          fi
+          if ! printf '%s' "$SLUG" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$'; then
+            echo "::error::Nom d'app invalide ou absent : « $SLUG »."
+            exit 1
+          fi
+          {
+            echo "action=$ACTION"
+            echo "slug=$SLUG"
+            echo "type=$TYPE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Demande : $ACTION pour $SLUG ($TYPE)"
+
+      - name: Refuser (sans rien publier)
+        if: steps.lire.outputs.action == 'refuser'
+        env:
+          NUM: ${{ github.event.issue.number }}
+          CORPS: ${{ github.event.comment.body }}
+        run: |
+          set -euo pipefail
+          RAISON=$(printf '%s' "$CORPS" | head -n1 | sed 's#^/refuser[[:space:]]*##')
+          [ -n "$RAISON" ] || RAISON="(aucune raison donnée)"
+          gh label create "etat:echec" --color B60205 2>/dev/null || true
+          printf '🔴 **Version refusée, rien n’a été publié.**\n\nRaison : %s\n' "$RAISON" > /tmp/refus.md
+          gh issue comment "$NUM" --body-file /tmp/refus.md
+          for L in build en-test promotion en-prod; do
+            gh issue edit "$NUM" --remove-label "etat:$L" 2>/dev/null || true
+          done
+          gh issue edit "$NUM" --add-label "etat:echec"
+
+      - name: Trouver la version TEST validée et le numéro PROD
+        id: cible
+        if: steps.lire.outputs.action == 'valider'
+        env:
+          EVENT: ${{ github.event_name }}
+          SLUG: ${{ steps.lire.outputs.slug }}
+          TYPE: ${{ steps.lire.outputs.type }}
+          NUM: ${{ github.event.issue.number }}
+          TITRE: ${{ github.event.issue.title }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 200 --json tagName,isPrerelease,isDraft > /tmp/rel.json
+
+          # Dernière pre-release TEST de l'app (numéro le plus grand).
+          TEST=$(node -e '
+            const r=require("/tmp/rel.json"),p=process.env.SLUG+"-test-";
+            const n=r.filter(x=>x.isPrerelease&&!x.isDraft&&x.tagName.startsWith(p))
+              .map(x=>Number(x.tagName.slice(p.length))).filter(Number.isInteger).sort((a,b)=>b-a);
+            process.stdout.write(n.length?String(n[0]):"");')
+          if [ -z "$TEST" ]; then
+            echo "::error::Aucune version TEST de $SLUG à promouvoir."
+            exit 1
+          fi
+
+          # Fiche de validation : celle commentée, ou (lancement manuel) la fiche ouverte de l'app.
+          if [ "$EVENT" = "issue_comment" ]; then
+            ISSUE="$NUM"
+            N=$(printf '%s' "$TITRE" | sed -nE 's/.*n°([0-9]+)[[:space:]]*$/\1/p')
+            if [ "$N" != "$TEST" ]; then
+              echo "::error::Cette fiche concerne la version TEST n°$N, mais la dernière version TEST de $SLUG est la n°$TEST. Seule la dernière peut être promue."
+              exit 1
+            fi
+          else
+            ISSUE=$(gh issue list --label validation --label "app:$SLUG" --state open --json number,title \
+              --jq "map(select(.title | test(\"n°$TEST\$\"))) | .[0].number // empty")
+          fi
+
+          # Commit exact de la version TEST validée (celui de son tag).
+          SHA=$(gh api "repos/$GH_REPO/commits/$SLUG-test-$TEST" --jq .sha)
+
+          # Prochain numéro PROD : dernière release normale <slug>-vX.Y.Z + incrément ; sinon 1.0.0.
+          VERSION=$(node -e '
+            const r=require("/tmp/rel.json"),p=process.env.SLUG+"-v",t=process.env.TYPE;
+            const v=r.filter(x=>!x.isPrerelease&&!x.isDraft&&x.tagName.startsWith(p))
+              .map(x=>x.tagName.slice(p.length)).filter(s=>/^\d+\.\d+\.\d+$/.test(s))
+              .map(s=>s.split(".").map(Number))
+              .sort((a,b)=>b[0]-a[0]||b[1]-a[1]||b[2]-a[2]);
+            if(!v.length){process.stdout.write("1.0.0");return;}
+            let [X,Y,Z]=v[0];
+            if(t==="grosse"){X++;Y=0;Z=0}else if(t==="nouveautes"){Y++;Z=0}else{Z++}
+            process.stdout.write([X,Y,Z].join("."));')
+          IFS=. read -r X Y Z <<< "$VERSION"
+          # versionCode Android : grandit toujours avec le numéro de version.
+          CODE=$(( X * 1000000 + Y * 1000 + Z ))
+          TAG="$SLUG-v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::La version $TAG existe déjà."
+            exit 1
+          fi
+          {
+            echo "issue=$ISSUE"
+            echo "test=$TEST"
+            echo "sha=$SHA"
+            echo "version=$VERSION"
+            echo "tag=$TAG"
+            echo "code=$CODE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Promotion : $SLUG TEST n°$TEST (commit ${SHA:0:7}) -> $VERSION (versionCode $CODE), fiche #${ISSUE:-aucune}"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.lire.outputs.action == 'valider'
+        with: { ref: '${{ steps.cible.outputs.sha }}', fetch-depth: 1, persist-credentials: false }
+
+      - name: Dossier et nom affiché de l'app
+        id: app
+        if: steps.lire.outputs.action == 'valider'
+        env:
+          SLUG: ${{ steps.lire.outputs.slug }}
+        run: |
+          set -euo pipefail
+          node scripts/list-apps.mjs > /tmp/apps.json
+          DIR=$(node -e 'const a=require("/tmp/apps.json").find(x=>x.slug===process.env.SLUG);process.stdout.write(a?a.dir:"")')
+          NOM=$(node -e 'const a=require("/tmp/apps.json").find(x=>x.slug===process.env.SLUG);process.stdout.write(a?(a.displayName||a.slug):"")')
+          if [ -z "$DIR" ]; then echo "::error::App $SLUG introuvable dans ce commit."; exit 1; fi
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          echo "nom=$NOM" >> "$GITHUB_OUTPUT"
+
+      - name: Prévenir sur la fiche
+        if: steps.lire.outputs.action == 'valider' && steps.cible.outputs.issue != ''
+        env:
+          NUM: ${{ steps.cible.outputs.issue }}
+          NOM: ${{ steps.app.outputs.nom }}
+          VERSION: ${{ steps.cible.outputs.version }}
+          TEST: ${{ steps.cible.outputs.test }}
+          SHA: ${{ steps.cible.outputs.sha }}
+        run: |
+          set -euo pipefail
+          gh label create "etat:promotion" --color FBCA04 2>/dev/null || true
+          LIEN="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          printf 'Validation prise en compte, mise en prod en cours.\n\n%s **%s** (version TEST n°%s, commit `%s`).\n\nSuivi : %s\n' \
+            "$NOM" "$VERSION" "$TEST" "${SHA:0:7}" "$LIEN" > /tmp/msg.md
+          gh issue comment "$NUM" --body-file /tmp/msg.md
+          for L in build en-test en-prod echec; do
+            gh issue edit "$NUM" --remove-label "etat:$L" 2>/dev/null || true
+          done
+          gh issue edit "$NUM" --add-label "etat:promotion"
+
+  verifier:
+    name: Tests automatiques
+    needs: preparer
+    if: needs.preparer.outputs.action == 'valider'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ needs.preparer.outputs.sha }}', persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: Contrôles qualité (lint, format, types, tests, expo-doctor)
+        run: npm run check
+
+  fusionner:
+    name: Fusionner dans main
+    needs: [preparer, verifier]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Le jeton par défaut de GitHub ne peut pas modifier les fichiers de .github/workflows.
+      # Si une promotion en modifie, il faut le secret PROMOTION_TOKEN (voir le message d'erreur).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.PROMOTION_TOKEN || github.token }}
+      - name: Fusionner le commit validé
+        env:
+          SHA: ${{ needs.preparer.outputs.sha }}
+          SLUG: ${{ needs.preparer.outputs.slug }}
+          VERSION: ${{ needs.preparer.outputs.version }}
+          TEST: ${{ needs.preparer.outputs.test }}
+          A_JETON: ${{ secrets.PROMOTION_TOKEN != '' }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags origin "$SHA"
+          if git merge-base --is-ancestor "$SHA" HEAD; then
+            echo "Ce commit est déjà dans main."
+            exit 0
+          fi
+          if ! git merge --no-ff --no-edit -m "Promotion PROD : $SLUG $VERSION (TEST n°$TEST) [skip ci]" "$SHA"; then
+            # Seul conflit admis : le tableau de bord du README, tenu par le bot sur main.
+            CONFLITS=$(git diff --name-only --diff-filter=U)
+            if [ "$CONFLITS" = "README.md" ]; then
+              git checkout --ours README.md
+              git add README.md
+              git commit --no-edit
+            else
+              echo "::error::Conflit de fusion avec main sur : $CONFLITS"
+              exit 1
+            fi
+          fi
+          WF=$(git diff --name-only HEAD^1 HEAD -- .github/workflows)
+          if [ -n "$WF" ] && [ "$A_JETON" != "true" ]; then
+            echo "::error::Cette version modifie des workflows ($WF). Le jeton par défaut de GitHub ne peut pas les pousser sur main : ajoute le secret PROMOTION_TOKEN puis relance la validation."
+            exit 1
+          fi
+          git push origin HEAD:main
+
+  construire:
+    name: Fabriquer la version PROD
+    needs: [preparer, fusionner]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      APP_VARIANT: prod
+      APP_VERSION: ${{ needs.preparer.outputs.version }}
+      ANDROID_VERSION_CODE: ${{ needs.preparer.outputs.code }}
+      GIT_SHA: ${{ needs.preparer.outputs.sha }}
+      DIR: ${{ needs.preparer.outputs.dir }}
+      SLUG: ${{ needs.preparer.outputs.slug }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ needs.preparer.outputs.sha }}', persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Préparer le projet Android
+        working-directory: ${{ needs.preparer.outputs.dir }}
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Brancher la clé de signature
+        run: node scripts/setup-signing.mjs "$DIR"
+
+      - name: Déposer la clé (depuis les secrets)
+        working-directory: ${{ needs.preparer.outputs.dir }}/android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::error::Le secret ANDROID_KEYSTORE_BASE64 est absent."
+            exit 1
+          fi
+          printf '%s' "$KS" | base64 -d > app/studio-outlap.jks
+          {
+            echo ""
+            echo "STUDIO_OUTLAP_STORE_FILE=studio-outlap.jks"
+            echo "STUDIO_OUTLAP_STORE_PASSWORD=$KS_PW"
+            echo "STUDIO_OUTLAP_KEY_ALIAS=$KS_ALIAS"
+          } >> gradle.properties
+
+      - name: Compiler l'APK
+        working-directory: ${{ needs.preparer.outputs.dir }}/android
+        run: ./gradlew assembleRelease --no-daemon -q
+
+      - name: Vérifier la signature et l'identifiant
+        working-directory: ${{ needs.preparer.outputs.dir }}/android
+        run: |
+          set -euo pipefail
+          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
+          if [ -z "$APK" ]; then echo "::error::Aucun APK produit."; exit 1; fi
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          EMPREINTE=$("$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK" | grep -i "certificate SHA-256" | tr 'a-z' 'A-Z' | tr -d ' ' | sed 's/.*://')
+          ATTENDU=$(echo "91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB" | tr -d ':')
+          if [ "$EMPREINTE" != "$ATTENDU" ]; then
+            echo "::error::L'APK n'est pas signé avec la clé Studio Outlap (empreinte $EMPREINTE)."
+            exit 1
+          fi
+          # La variante PROD ne doit jamais porter l'identifiant de la variante TEST.
+          PKG=$("$ANDROID_HOME/build-tools/$BT/aapt2" dump packagename "$APK")
+          case "$PKG" in
+            *.test) echo "::error::L'APK porte l'identifiant TEST ($PKG)."; exit 1 ;;
+          esac
+          echo "Signature vérifiée, identifiant $PKG."
+          cp "$APK" "$GITHUB_WORKSPACE/$SLUG-$APP_VERSION.apk"
+
+      - name: Nettoyer la clé
+        if: always()
+        run: rm -f "$DIR/android/app/studio-outlap.jks"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-prod
+          path: ${{ needs.preparer.outputs.slug }}-${{ needs.preparer.outputs.version }}.apk
+          retention-days: 3
+          if-no-files-found: error
+
+  publier:
+    name: Publier pour la famille
+    needs: [preparer, construire]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SHA: ${{ needs.preparer.outputs.sha }}
+      SLUG: ${{ needs.preparer.outputs.slug }}
+      DIR: ${{ needs.preparer.outputs.dir }}
+      NOM: ${{ needs.preparer.outputs.nom }}
+      VERSION: ${{ needs.preparer.outputs.version }}
+      TAG: ${{ needs.preparer.outputs.tag }}
+      TEST: ${{ needs.preparer.outputs.test }}
+      NUM: ${{ needs.preparer.outputs.issue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          { ref: '${{ needs.preparer.outputs.sha }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with: { name: apk-prod }
+
+      - name: Notes de version (changements testés depuis la dernière PROD)
+        run: |
+          set -euo pipefail
+          git fetch --tags --quiet origin || true
+          DERNIERE=$(git tag -l "$SLUG-v*" --sort=-v:refname | head -1)
+          if [ -n "$DERNIERE" ]; then PORTEE="$DERNIERE..$SHA"; else PORTEE="-25 $SHA"; fi
+          {
+            echo "Version de **$NOM** pour la famille."
+            echo
+            echo "Basée sur la version TEST n°$TEST (commit \`${SHA:0:7}\`), validée par le propriétaire."
+            echo
+            echo "### Changements"
+            git log --no-merges --pretty='- %s' $PORTEE -- "$DIR" packages/ | head -40
+          } > /tmp/notes.md
+          cat /tmp/notes.md
+
+      - name: Publier la release
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" "$SLUG-$VERSION.apk" \
+            --title "$NOM $VERSION" --notes-file /tmp/notes.md --target "$SHA" --latest
+
+      - name: Fermer la fiche
+        if: needs.preparer.outputs.issue != ''
+        run: |
+          set -euo pipefail
+          gh label create "etat:en-prod" --color 0E8A16 2>/dev/null || true
+          LIEN="$GITHUB_SERVER_URL/$GH_REPO/releases/tag/$TAG"
+          printf '🟢 Publié : **%s %s**\n\n%s\n\nLa famille verra la mise à jour à la prochaine ouverture de l’app.\n' "$NOM" "$VERSION" "$LIEN" > /tmp/ok.md
+          gh issue comment "$NUM" --body-file /tmp/ok.md
+          for L in build en-test promotion echec; do
+            gh issue edit "$NUM" --remove-label "etat:$L" 2>/dev/null || true
+          done
+          gh issue edit "$NUM" --add-label "etat:en-prod"
+          gh issue close "$NUM" --reason completed
+
+  echec:
+    name: Signaler l'échec sur la fiche
+    needs: [preparer, verifier, fusionner, construire, publier]
+    if: >-
+      always() && needs.preparer.outputs.action != 'refuser' && needs.preparer.result != 'skipped' &&
+      (needs.preparer.result == 'failure' || needs.verifier.result == 'failure' ||
+       needs.fusionner.result == 'failure' || needs.construire.result == 'failure' ||
+       needs.publier.result == 'failure')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      NUM: ${{ needs.preparer.outputs.issue || github.event.issue.number }}
+      R_PREP: ${{ needs.preparer.result }}
+      R_VERIF: ${{ needs.verifier.result }}
+      R_FUS: ${{ needs.fusionner.result }}
+      R_BUILD: ${{ needs.construire.result }}
+      R_PUB: ${{ needs.publier.result }}
+    steps:
+      - name: Passer la fiche en etat:echec
+        run: |
+          set -euo pipefail
+          if [ -z "$NUM" ]; then echo "Pas de fiche à prévenir."; exit 0; fi
+          if [ "$R_PREP" = "failure" ]; then RAISON="la demande n'a pas pu être préparée (fiche qui n'est pas la dernière version TEST, version déjà publiée, ou app introuvable)"
+          elif [ "$R_VERIF" = "failure" ]; then RAISON="les contrôles qualité (lint, format, types, tests, expo-doctor) ont échoué"
+          elif [ "$R_FUS" = "failure" ]; then RAISON="la fusion dans main a échoué"
+          elif [ "$R_BUILD" = "failure" ]; then RAISON="la fabrication ou la signature de l'APK a échoué"
+          else RAISON="la publication de la release a échoué"; fi
+          LIEN="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          printf '🔴 **Rien n’a été publié pour la famille.** La mise en prod a échoué : %s.\n\nDétail complet : %s\n' "$RAISON" "$LIEN" > /tmp/ko.md
+          gh label create "etat:echec" --color B60205 2>/dev/null || true
+          gh issue comment "$NUM" --body-file /tmp/ko.md
+          for L in build en-test promotion en-prod; do
+            gh issue edit "$NUM" --remove-label "etat:$L" 2>/dev/null || true
+          done
+          gh issue edit "$NUM" --add-label "etat:echec"
+
+  tableau:
+    name: Mettre à jour le tableau de bord
+    needs: [preparer, publier]
+    if: always() && needs.preparer.outputs.action == 'valider'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Scripts : ceux du commit promu ; README à modifier : celui de main.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          { ref: '${{ needs.preparer.outputs.sha }}', fetch-depth: 1, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 1, path: branche-main }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Recalculer le tableau
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTAT: ${{ needs.publier.result }}
+          VERSION: ${{ needs.preparer.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release list --limit 100 --json tagName,isPrerelease,publishedAt,isDraft > /tmp/rel.json
+          RELEASES=$(node -e "
+            const r=require('/tmp/rel.json');
+            console.log(JSON.stringify(r.map(x=>({tag_name:x.tagName,prerelease:x.isPrerelease,draft:x.isDraft,published_at:x.publishedAt}))));
+          ")
+          QUAND=$(TZ=Europe/Paris date '+%d/%m %H:%M')
+          if [ "$RESULTAT" = "success" ]; then ACTION="🟢 Publiée en prod ($VERSION) · $QUAND"; else ACTION="🔴 Mise en prod en échec · $QUAND"; fi
+          DASHBOARD_README=branche-main/README.md node scripts/update-dashboard.mjs "$RELEASES" "$ACTION"
+      - name: Publier le tableau
+        working-directory: branche-main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet README.md; then
+            git add README.md
+            git commit -m "Tableau de bord : mise à jour automatique [skip ci]"
+            git push origin main
+          else
+            echo "Tableau déjà à jour."
+          fi
