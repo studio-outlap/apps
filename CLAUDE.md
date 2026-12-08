@@ -341,7 +341,7 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 
 | App | Dossier | Identifiant de package | Dernière version |
 |---|---|---|---|
-| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | 1.0.1 (ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
+| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | 1.0.2 (versions 1.0.0 et 1.0.1 : ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
 
 ## 11. Quand sortir une app dans son propre dépôt
 
