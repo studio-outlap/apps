@@ -12,9 +12,12 @@ import {
 import { leaders, ranks, standingOrder, totals } from '../logic/game';
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
-import { SuitIcon, Avatar, Btn, Crown, Txt } from '../ui/kit';
 import { alpha, mix, SUIT_TOKENS } from '../ui/theme';
 import { winsText } from './common';
+import { SuitIcon } from '../game/SuitIcon';
+import { Avatar } from '../scoring/Avatar';
+import { Btn, Txt } from '@studio-outlap/core';
+import { Crown } from '../game/Crown';
 
 /** Apparition (montée + fondu) après un délai, en secondes comme la v71. */
 function useRise(delay: number, still: boolean, duration = 500) {

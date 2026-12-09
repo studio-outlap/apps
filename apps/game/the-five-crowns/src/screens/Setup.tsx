@@ -12,10 +12,22 @@ import { MAXP } from '../logic/rules';
 import type { Player } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
-import { Chip, Field, Label } from '../ui/form';
-import { Avatar, AvatarRow, Btn, Card, Lead, Note, SecHead, Tag, TopBar, Txt } from '../ui/kit';
-import { Screen } from '../ui/layout';
 import { usePanels } from './panels';
+import {
+  Btn,
+  Card,
+  Chip,
+  Field,
+  Label,
+  Lead,
+  Note,
+  Screen,
+  SecHead,
+  Tag,
+  TopBar,
+  Txt,
+} from '@studio-outlap/core';
+import { Avatar, AvatarRow } from '../scoring/Avatar';
 
 export function Setup() {
   const { s, tr, pal, update } = useApp();
@@ -116,7 +128,7 @@ export function Setup() {
           return (
             <View key={p.id} style={{ position: 'relative' }}>
               <Chip
-                p={p}
+                lead={<Avatar p={p} size="sm" />}
                 label={p.name}
                 on={k > -1}
                 padRight={68}

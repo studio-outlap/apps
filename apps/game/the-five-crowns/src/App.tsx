@@ -1,22 +1,9 @@
-/** Racine de l'app : polices, données enregistrées, thème, navigation et panneaux. */
-import {
-  BASE_BG,
-  I18nProvider,
-  StoreProvider,
-  StyleProvider,
-  TestBanner,
-  UnreadableBanner,
-  useCoreFonts,
-  useStore,
-} from '@studio-outlap/core';
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import React, { useEffect } from 'react';
-import { BackHandler, Platform, useColorScheme, View } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+/** Racine de Les 5 Rois : la racine commune de core, les fournisseurs de l'app et ses écrans. */
+import { AppShell, CheckRow, coreScreen, useI18n, useKeepScreenOn } from '@studio-outlap/core';
+import React from 'react';
 import { FIVE_CROWNS_STYLE } from './game/style';
 import { GAME_STRINGS } from './i18n';
-import type { State } from './logic/types';
-import { About, LangScreen, Settings, SizeScreen, ThemeScreen } from './screens/Settings';
+import { BACK } from './nav';
 import { GameScreen } from './screens/Game';
 import { History } from './screens/History';
 import { Home } from './screens/Home';
@@ -25,108 +12,60 @@ import { GroupScreen, Players } from './screens/Players';
 import { RulesScreen } from './screens/Rules';
 import { Setup } from './screens/Setup';
 import { AppProvider, useApp } from './state/AppState';
-import { BACK, NavProvider, useNav, type View as ViewName } from './state/Nav';
+import { NavProvider, useNav } from './state/Nav';
 import { emptyData, readState, STORE_KEY } from './store';
-import { ToastHost } from './ui/layout';
-import { coreTheme } from './ui/theme';
 
-const LAYERS = [GAME_STRINGS];
+const STRINGS = [GAME_STRINGS];
+
+function Providers({ children }: { children: React.ReactNode }) {
+  return (
+    <AppProvider>
+      <NavProvider>
+        <PanelsProvider>{children}</PanelsProvider>
+      </NavProvider>
+    </AppProvider>
+  );
+}
 
 export default function App() {
-  const fontsReady = useCoreFonts();
-  const scheme = useColorScheme();
-  // Pendant le chargement : fond uni, selon le thème du téléphone.
-  const blank = (
-    <View style={{ flex: 1, backgroundColor: BASE_BG[scheme === 'dark' ? 'dark' : 'light'] }} />
-  );
-  if (!fontsReady) return blank;
   return (
-    <SafeAreaProvider>
-      <StoreProvider storageKey={STORE_KEY} read={readState} empty={emptyData} loading={blank}>
-        <Themed>
-          <AppProvider>
-            <NavProvider>
-              <PanelsProvider>
-                <Root />
-              </PanelsProvider>
-            </NavProvider>
-          </AppProvider>
-        </Themed>
-      </StoreProvider>
-    </SafeAreaProvider>
+    <AppShell
+      storageKey={STORE_KEY}
+      read={readState}
+      empty={emptyData}
+      style={FIVE_CROWNS_STYLE}
+      strings={STRINGS}
+      parents={BACK}
+      Providers={Providers}
+    >
+      <Router />
+    </AppShell>
   );
 }
 
-/** Thème et langue suivent les réglages enregistrés. */
-function Themed({ children }: { children: React.ReactNode }) {
-  const { data } = useStore<State>();
+/** Ligne « Animation de victoire », ajoutée par le jeu aux réglages « Confort ». */
+function CelebRow() {
+  const { s, update } = useApp();
+  const { t } = useI18n();
   return (
-    <StyleProvider app={FIVE_CROWNS_STYLE} mode={data.theme} size={data.fs}>
-      <I18nProvider lang={data.lang} layers={LAYERS}>
-        {children}
-      </I18nProvider>
-    </StyleProvider>
+    <CheckRow
+      label={t('set.celeb')}
+      hint={t('set.celeb.hint')}
+      on={s.celeb}
+      onPress={() => update((x) => ({ ...x, celeb: !x.celeb }))}
+      last
+    />
   );
 }
 
-const KEEP_AWAKE_TAG = 'partie';
-
-function Root() {
-  const { s, pal } = useApp();
-  const { ui, go } = useNav();
-  const insets = useSafeAreaInsets();
+function Router() {
+  const { ui } = useNav();
   const view = ui.view;
-
-  // Garder l'écran allumé pendant une partie (réglage « Confort »).
-  const awake = s.awake && view === 'game';
-  useEffect(() => {
-    if (!awake) return;
-    activateKeepAwakeAsync(KEEP_AWAKE_TAG).catch(() => {});
-    return () => {
-      try {
-        deactivateKeepAwake(KEEP_AWAKE_TAG);
-      } catch {
-        /* rien à libérer */
-      }
-    };
-  }, [awake]);
-
-  // Bouton retour d'Android = bouton ← de l'écran (les panneaux se ferment d'eux-mêmes).
-  useEffect(() => {
-    if (Platform.OS === 'web') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      const to = BACK[view];
-      if (!to) return false;
-      go(to);
-      return true;
-    });
-    return () => sub.remove();
-  }, [view, go]);
-
-  return (
-    <View style={{ flex: 1, backgroundColor: pal.bg, paddingTop: insets.top }}>
-      <TestBanner theme={coreTheme(pal)} />
-      <UnreadableBanner />
-      <View style={{ flex: 1 }}>
-        <Router view={view} />
-      </View>
-      <ToastHost />
-    </View>
-  );
-}
-
-function Router({ view }: { view: ViewName }) {
+  // Écran gardé allumé pendant une partie (réglage « Confort »).
+  useKeepScreenOn(view === 'game');
+  const common = coreScreen(view, <CelebRow />);
+  if (common) return common;
   switch (view) {
-    case 'settings':
-      return <Settings />;
-    case 'setTheme':
-      return <ThemeScreen />;
-    case 'setLang':
-      return <LangScreen />;
-    case 'setSize':
-      return <SizeScreen />;
-    case 'about':
-      return <About />;
     case 'rules':
       return <RulesScreen />;
     case 'history':

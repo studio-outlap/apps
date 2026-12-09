@@ -5,9 +5,9 @@ import { SUIT_GLYPHS } from '../logic/colors';
 import { WILDS } from '../logic/rules';
 import { useApp } from '../state/AppState';
 import { useNav, type RulesTab } from '../state/Nav';
-import { SuitIcon, Btn, Card, SecHead, Seg, TopBar, Txt } from '../ui/kit';
-import { Panel, Screen } from '../ui/layout';
 import { mix, SUIT_TOKENS } from '../ui/theme';
+import { SuitIcon } from '../game/SuitIcon';
+import { Btn, Card, Panel, Screen, SecHead, Seg, TopBar, Txt } from '@studio-outlap/core';
 
 export function RulesContent({ tab, onTab }: { tab: RulesTab; onTab: (t: RulesTab) => void }) {
   const { tr } = useApp();

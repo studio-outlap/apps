@@ -24,26 +24,25 @@ import { WILDS } from '../logic/rules';
 import type { Game as G } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { useNav, type GameTab } from '../state/Nav';
-import { Field } from '../ui/form';
-import {
-  Avatar,
-  Btn,
-  Card,
-  Crown,
-  Empty,
-  IconBtn,
-  playerColor,
-  Seg,
-  StatGrid,
-  Tag,
-  Txt,
-} from '../ui/kit';
-import { Screen } from '../ui/layout';
 import { FONTS, mix } from '../ui/theme';
 import { gameName, winsText } from './common';
 import { usePanels } from './panels';
 import { SheetPanel, type SheetOpen } from './Sheet';
 import { Victory } from './Victory';
+import {
+  Btn,
+  Card,
+  Empty,
+  Field,
+  IconBtn,
+  Screen,
+  Seg,
+  StatGrid,
+  Tag,
+  Txt,
+} from '@studio-outlap/core';
+import { Avatar, playerColor } from '../scoring/Avatar';
+import { Crown } from '../game/Crown';
 
 export function GameScreen() {
   const { s, tr, pal, update, get, showToast } = useApp();

@@ -5,9 +5,10 @@ import { bestScore, isDone, leaders } from '../logic/game';
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
-import { Avatar, Btn, Card, Crown, Lead, ListRow, Tag, TopBar, Txt } from '../ui/kit';
-import { Screen } from '../ui/layout';
 import { gameName, winsText } from './common';
+import { Avatar } from '../scoring/Avatar';
+import { Btn, Card, Lead, ListRow, Screen, Tag, TopBar, Txt } from '@studio-outlap/core';
+import { Crown } from '../game/Crown';
 
 export function History() {
   const { s, tr, update } = useApp();

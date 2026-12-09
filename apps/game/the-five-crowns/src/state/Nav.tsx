@@ -1,38 +1,13 @@
 /**
- * Navigation simple entre écrans (comme la v71 : une vue à la fois, retour explicite),
- * plus les réglages d'interface gardés entre les écrans (sélection, onglets…).
+ * Façade gardée pendant la reconstruction (jusqu'aux tranches 3 et 4) : l'écran affiché
+ * vient de la navigation de core ; les réglages d'interface gardés entre les écrans
+ * (sélection, onglets…) restent ici en attendant leur place définitive.
  */
+import { useNav as useCoreNav } from '@studio-outlap/core';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import type { View } from '../nav';
 
-export type View =
-  | 'home'
-  | 'settings'
-  | 'setTheme'
-  | 'setLang'
-  | 'setSize'
-  | 'about'
-  | 'rules'
-  | 'history'
-  | 'players'
-  | 'group'
-  | 'setup'
-  | 'game';
-
-/** Écran vers lequel ramène le bouton ← (et le bouton retour d'Android). */
-export const BACK: Record<View, View | null> = {
-  home: null,
-  settings: 'home',
-  setTheme: 'settings',
-  setLang: 'settings',
-  setSize: 'settings',
-  about: 'settings',
-  rules: 'home',
-  history: 'home',
-  players: 'home',
-  group: 'players',
-  setup: 'home',
-  game: 'home',
-};
+export { BACK, type View } from '../nav';
 
 export type GameTab = 'rank' | 'table' | 'stats';
 export type RulesTab = 'rules' | 'cards';
@@ -48,27 +23,50 @@ export type UiState = {
   rtab: RulesTab;
   acc: { live: boolean };
   histN: number;
-  /** Partie dont il faut jouer la célébration à l'affichage. */
-  celebrate: string | null;
 };
+
+type Rest = Omit<UiState, 'view'>;
 
 type NavCtx = {
   ui: UiState;
   setUi: (f: (u: UiState) => UiState) => void;
-  go: (v: View, extra?: Partial<UiState>) => void;
+  go: (v: View, extra?: Partial<Rest>) => void;
 };
 
-const Ctx = createContext<NavCtx | null>(null);
+const Ctx = createContext<{
+  rest: Rest;
+  setRest: React.Dispatch<React.SetStateAction<Rest>>;
+} | null>(null);
 
 export function useNav(): NavCtx {
   const c = useContext(Ctx);
   if (!c) throw new Error('useNav hors de NavProvider');
-  return c;
+  const core = useCoreNav<View>();
+  const { rest, setRest } = c;
+  const coreGo = core.go;
+  const view = core.view;
+  // Les écrans ne changent jamais la vue par setUi (seulement par go).
+  const setUi = useCallback(
+    (f: (u: UiState) => UiState) =>
+      setRest((r) => {
+        const { view: _v, ...next } = f({ ...r, view });
+        return next;
+      }),
+    [setRest, view],
+  );
+  const go = useCallback(
+    (v: View, extra?: Partial<Rest>) => {
+      setRest((r) => ({ ...r, ...(v === 'history' ? { histN: 60 } : null), ...extra }));
+      coreGo(v);
+    },
+    [setRest, coreGo],
+  );
+  const ui = useMemo(() => ({ ...rest, view }), [rest, view]);
+  return { ui, setUi, go };
 }
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
-  const [ui, setUiState] = useState<UiState>({
-    view: 'home',
+  const [rest, setRest] = useState<Rest>({
     gid: null,
     sel: [],
     title: '',
@@ -76,12 +74,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     rtab: 'rules',
     acc: { live: true },
     histN: 60,
-    celebrate: null,
   });
-  const setUi = useCallback((f: (u: UiState) => UiState) => setUiState(f), []);
-  const go = useCallback((v: View, extra?: Partial<UiState>) => {
-    setUiState((u) => ({ ...u, ...(v === 'history' ? { histN: 60 } : null), ...extra, view: v }));
-  }, []);
-  const value = useMemo(() => ({ ui, setUi, go }), [ui, setUi, go]);
+  const value = useMemo(() => ({ rest, setRest }), [rest]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

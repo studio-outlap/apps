@@ -6,9 +6,11 @@ import { isDone, leaders } from '../logic/game';
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
-import { SuitIcon, AvatarRow, Btn, Crown, IconBtn, NavRow, Tag, Txt } from '../ui/kit';
-import { Screen } from '../ui/layout';
 import { SUIT_TOKENS } from '../ui/theme';
+import { SuitIcon } from '../game/SuitIcon';
+import { AvatarRow } from '../scoring/Avatar';
+import { Btn, IconBtn, NavRow, Screen, Tag, Txt } from '@studio-outlap/core';
+import { Crown } from '../game/Crown';
 
 export function Home() {
   const { s, tr, pal, update } = useApp();

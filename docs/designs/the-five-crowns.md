@@ -794,7 +794,26 @@ D7 A, D8 A. Aucun code n'est
     (Créer), en mémoire, gardé quand on quitte et revient sur l'écran, comme aujourd'hui.
     `celebrate` (jamais lu) n'est pas repris.
 
-#### 2.6 Tests : `packages/core/test/nav.test.ts` (Créer)
+#### 2.x Écarts au plan, tels que codés (tranche 2)
+
+*   **Pas de `PanelHost` dans core** : les panneaux sont des fenêtres Android (`Modal`)
+    qui se ferment déjà d'elles-mêmes avec le bouton retour. Le gestionnaire de panneaux
+    de l'app (`src/screens/panels.tsx`) reste jusqu'à la tranche 3.
+*   **Navigation** : core fournit `NavProvider`/`useNav()` (sans fabrique `createNav`,
+    comme pour le magasin) et `CORE_PARENTS` (écrans Réglages). `src/nav.ts` contient la
+    table `BACK`. `src/state/Nav.tsx` reste une **façade** (même `useNav()` qu'avant :
+    `ui`, `setUi`, `go`) jusqu'aux tranches 3 et 4, où `sel`, `title`, `gid`, `histN`
+    partent dans `scoring/` et `tab`, `rtab`, `acc` dans `src/game/gameUi.ts`.
+*   **Réglages** : `core/settings/SettingsScreens.tsx` exporte `CheckRow` et
+    `coreScreen(vue, lignesConfort)` ; « À propos » et le bandeau TEST utilisent le
+    nouveau thème et les traductions ; `core/theme.ts` est supprimé.
+*   **Messages** : `ToastProvider`/`useToast()`/`ToastHost` dans core ; la façade
+    `useApp()` les relaie.
+*   `ConfirmBtn` est créé dans core ; il remplace les 3 copies quand les écrans qui les
+    contiennent sont réécrits (tranches 3 et 4).
+*   `scripts/compare-screens.py` compare deux dossiers de captures au pixel près.
+
+#### 2.6 Tests : `packages/core/test/nav.test.tsx` (Créer)
 
 *   Retour depuis `group` → `players` ; retour avec un panneau ouvert → le panneau se
     ferme, l'écran reste ; retour depuis l'accueil → `back()` rend `false` (l'app

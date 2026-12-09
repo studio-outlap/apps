@@ -31,20 +31,3 @@ export const SUIT_TOKENS = [
   '--s-heart',
   '--s-star',
 ] as const;
-
-/** Thème attendu par les écrans communs (À propos, bandeau TEST) de packages/core. */
-export function coreTheme(p: Palette) {
-  return {
-    name: (p.dark ? 'dark' : 'light') as 'dark' | 'light',
-    bg: p.bg,
-    surface: p.surface,
-    surface2: p.surface2,
-    line: p.line,
-    fg: p.fg,
-    muted: p.muted,
-    accent: p.accent,
-    accentInk: p.accentInk,
-    good: p.good,
-    bad: p.bad,
-  };
-}

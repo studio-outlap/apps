@@ -6,22 +6,21 @@ import { frequentOpponent, groupGames, groupSummaries, type PlayerSummary } from
 import type { Player } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
+import { usePanels } from './panels';
+import { Avatar, AvatarRow } from '../scoring/Avatar';
 import {
-  Avatar,
-  AvatarRow,
   Btn,
   Card,
   Empty,
   IconBtn,
   Lead,
   ListRow,
+  Screen,
   SecHead,
   StatGrid,
   TopBar,
   Txt,
-} from '../ui/kit';
-import { Screen } from '../ui/layout';
-import { usePanels } from './panels';
+} from '@studio-outlap/core';
 
 export function Players() {
   const { s, tr, pal } = useApp();

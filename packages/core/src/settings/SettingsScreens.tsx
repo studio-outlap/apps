@@ -1,22 +1,27 @@
-/** Réglages : thème, langue, taille du texte, confort, À propos (settingsView & co.). */
+/** Réglages communs : thème, langue, taille du texte, confort, À propos. */
 import React from 'react';
 import { Platform, View } from 'react-native';
-import { AboutScreen } from '@studio-outlap/core';
-import { LANGS } from '../i18n';
-import type { FontSize, ThemeMode } from '../logic/types';
-import { useApp } from '../state/AppState';
-import { useNav } from '../state/Nav';
-import { Card, ListRow, NavRow, SecHead, TopBar, Txt } from '../ui/kit';
-import { Screen } from '../ui/layout';
-import { coreTheme } from '../ui/theme';
+import { useBuzz } from '../device';
+import { LANGS, useI18n } from '../i18n';
+import { useNav } from '../nav';
+import { useStore, type CoreSettings } from '../store';
+import type { TextSize, ThemeMode } from '../style';
+import { useStyle } from '../style';
+import { Card, SecHead } from '../ui/Card';
+import { ListRow, NavRow } from '../ui/rows';
+import { Screen } from '../ui/Screen';
+import { TopBar } from '../ui/TopBar';
+import { Txt } from '../ui/Txt';
+import { AboutScreen } from '../AboutScreen';
 
 const THEMES: ThemeMode[] = ['system', 'light', 'dark'];
-const SIZES: FontSize[] = ['vsmall', 'small', 'normal', 'large', 'xl'];
+const SIZES: TextSize[] = ['vsmall', 'small', 'normal', 'large', 'xl'];
 /** Le vibreur et le maintien de l'écran existent sur tous les téléphones Android. */
 const CAN_VIBRATE = Platform.OS === 'android' || Platform.OS === 'ios';
 const CAN_AWAKE = Platform.OS === 'android' || Platform.OS === 'ios';
 
-function CheckRow({
+/** Ligne à cocher (réglage oui/non, ou choix dans une liste). */
+export function CheckRow({
   label,
   hint,
   on,
@@ -33,7 +38,8 @@ function CheckRow({
   last?: boolean;
   role?: 'switch' | 'radio';
 }) {
-  const { tr, pal } = useApp();
+  const { t } = useI18n();
+  const { pal } = useStyle();
   return (
     <ListRow
       role={role}
@@ -49,7 +55,7 @@ function CheckRow({
         </Txt>
         {hint ? (
           <Txt size={13} color={pal.muted}>
-            {ok ? hint : tr.t('set.unsupported')}
+            {ok ? hint : t('set.unsupported')}
           </Txt>
         ) : null}
       </View>
@@ -60,10 +66,16 @@ function CheckRow({
   );
 }
 
-export function Settings() {
-  const { s, tr, update, buzz } = useApp();
-  const { go } = useNav();
+/**
+ * Écran Réglages. `extraComfort` : lignes de l'app ajoutées à la fin de « Confort de jeu »
+ * (la dernière avec `last`).
+ */
+export function SettingsScreen({ extraComfort }: { extraComfort?: React.ReactNode }) {
+  const { data: s, update } = useStore();
+  const tr = useI18n();
   const { t } = tr;
+  const buzz = useBuzz();
+  const { go } = useNav();
   const ln = LANGS.find((x) => x.c === tr.lang);
   return (
     <Screen>
@@ -85,19 +97,14 @@ export function Settings() {
           hint={t('set.vib.hint')}
           on={s.vib}
           ok={CAN_VIBRATE}
+          last={!extraComfort}
           onPress={() => {
             const on = !s.vib;
             update((x) => ({ ...x, vib: on }));
             if (on) setTimeout(() => buzz(30), 0);
           }}
         />
-        <CheckRow
-          label={t('set.celeb')}
-          hint={t('set.celeb.hint')}
-          on={s.celeb}
-          onPress={() => update((x) => ({ ...x, celeb: !x.celeb }))}
-          last
-        />
+        {extraComfort}
       </Card>
       <NavRow label={t('set.about')} onPress={() => go('about')} style={{ marginTop: 26 }} />
     </Screen>
@@ -117,11 +124,11 @@ function Choice<T extends string>({
   onPick: (v: T) => void;
   label: (v: T) => string;
 }) {
-  const { tr } = useApp();
+  const { t } = useI18n();
   const { go } = useNav();
   return (
     <Screen>
-      <TopBar onBack={() => go('settings')} backLabel={tr.t('back')} title={title} />
+      <TopBar onBack={() => go('settings')} backLabel={t('back')} title={title} />
       <Card pad={0} style={{ paddingVertical: 6, paddingHorizontal: 14, marginTop: 18 }}>
         <View accessibilityRole="radiogroup" accessibilityLabel={title}>
           {items.map((x, i) => (
@@ -140,34 +147,41 @@ function Choice<T extends string>({
   );
 }
 
+function useSettings() {
+  return useStore<CoreSettings>();
+}
+
 export function ThemeScreen() {
-  const { s, tr, update } = useApp();
+  const { data: s, update } = useSettings();
+  const { t } = useI18n();
   return (
     <Choice
-      title={tr.t('set.theme')}
+      title={t('set.theme')}
       items={THEMES}
       value={s.theme}
       onPick={(v) => update((x) => ({ ...x, theme: v }))}
-      label={(v) => tr.t('theme.' + v)}
+      label={(v) => t('theme.' + v)}
     />
   );
 }
 
 export function SizeScreen() {
-  const { s, tr, update } = useApp();
+  const { data: s, update } = useSettings();
+  const { t } = useI18n();
   return (
     <Choice
-      title={tr.t('set.size')}
+      title={t('set.size')}
       items={SIZES}
       value={s.fs}
       onPick={(v) => update((x) => ({ ...x, fs: v }))}
-      label={(v) => tr.t('size.' + v)}
+      label={(v) => t('size.' + v)}
     />
   );
 }
 
 export function LangScreen() {
-  const { tr, update } = useApp();
+  const { update } = useSettings();
+  const tr = useI18n();
   return (
     <Choice
       title={tr.t('set.lang')}
@@ -179,8 +193,9 @@ export function LangScreen() {
   );
 }
 
-export function About() {
-  const { tr, pal } = useApp();
+export function AboutPage() {
+  const { t } = useI18n();
+  const { pal } = useStyle();
   const { go } = useNav();
   return (
     <View style={{ flex: 1, backgroundColor: pal.bg }}>
@@ -193,11 +208,29 @@ export function About() {
           alignSelf: 'center',
         }}
       >
-        <TopBar onBack={() => go('settings')} backLabel={tr.t('back')} title="" />
+        <TopBar onBack={() => go('settings')} backLabel={t('back')} title="" />
       </View>
       <View style={{ flex: 1 }}>
-        <AboutScreen theme={coreTheme(pal)} />
+        <AboutScreen />
       </View>
     </View>
   );
+}
+
+/** Écran commun correspondant à la vue, ou `null` si la vue appartient à l'app. */
+export function coreScreen(view: string, extraComfort?: React.ReactNode): React.ReactNode {
+  switch (view) {
+    case 'settings':
+      return <SettingsScreen extraComfort={extraComfort} />;
+    case 'setTheme':
+      return <ThemeScreen />;
+    case 'setLang':
+      return <LangScreen />;
+    case 'setSize':
+      return <SizeScreen />;
+    case 'about':
+      return <AboutPage />;
+    default:
+      return null;
+  }
 }

@@ -2,23 +2,21 @@
  * État de l'app : données enregistrées, traductions, thème, vibrations, messages (toasts).
  * Chaque modification est enregistrée aussitôt sur le téléphone (comme la v71).
  */
-import { useI18n, useStore, useStyle } from '@studio-outlap/core';
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { Vibration } from 'react-native';
+import {
+  useBuzz,
+  useI18n,
+  useStore,
+  useStyle,
+  useToast,
+  type ToastAction,
+  type ToastMsg,
+} from '@studio-outlap/core';
+import React, { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { withGame, type Translator } from '../i18n';
 import type { State } from '../logic/types';
 import type { Palette } from '../ui/theme';
 
-export type ToastAction = { label: string; run: () => void };
-export type ToastMsg = { id: number; text: string; action?: ToastAction };
+export type { ToastAction, ToastMsg };
 
 type Ctx = {
   s: State;
@@ -52,19 +50,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const { pal, scale } = useStyle();
   const core = useI18n();
   const tr = useMemo(() => withGame(core), [core]);
-  const [toast, setToast] = useState<ToastMsg | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const hideToast = useCallback(() => {
-    if (timer.current) clearTimeout(timer.current);
-    setToast(null);
-  }, []);
-
-  const showToast = useCallback((text: string, action?: ToastAction) => {
-    if (timer.current) clearTimeout(timer.current);
-    setToast({ id: Date.now(), text, action });
-    timer.current = setTimeout(() => setToast(null), 7000);
-  }, []);
+  const { toast, showToast, hideToast } = useToast();
 
   // « Mémoire pleine » : une seule fois, jusqu'à la prochaine écriture réussie.
   const trRef = useRef(tr);
@@ -75,25 +61,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (writeFailed) showToast(trRef.current.t('save.full'));
   }, [writeFailed, showToast]);
 
-  const vib = s.vib;
-  const buzz = useCallback(
-    (pattern: number | number[] = 12) => {
-      if (!vib) return;
-      try {
-        Vibration.vibrate(Array.isArray(pattern) ? [0, ...pattern] : pattern);
-      } catch {
-        /* pas de vibreur : sans effet */
-      }
-    },
-    [vib],
-  );
-
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const buzz = useBuzz();
 
   const value = useMemo<Ctx>(
     () => ({ s, update, get, tr, pal, scale, buzz, toast, showToast, hideToast }),

@@ -30,11 +30,22 @@ import { frequentOpponent, playerSummary } from '../logic/game';
 import { MAXP } from '../logic/rules';
 import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
-import { Chip, Field, HueTrack, Label, Slider, SVSquare } from '../ui/form';
-import { Avatar, Btn, Note, StatGrid, Txt } from '../ui/kit';
-import { Panel } from '../ui/layout';
 import { resolveColor, SUIT_TOKENS } from '../ui/theme';
 import { RulesPanel } from './Rules';
+import {
+  Btn,
+  Chip,
+  Field,
+  HueTrack,
+  Label,
+  Note,
+  Panel,
+  SVSquare,
+  Slider,
+  StatGrid,
+  Txt,
+} from '@studio-outlap/core';
+import { Avatar } from '../scoring/Avatar';
 
 type Crop = { uri: string; w: number; h: number; zoom: number; ox: number; oy: number };
 type PE = PlayerDraft & { confirm?: boolean; hsv?: HSV | null; crop?: Crop | null };
@@ -595,7 +606,7 @@ function GroupPanel({ e, set, onClose }: { e: GE; set: (e: GE) => void; onClose:
           {s.roster.map((p) => (
             <Chip
               key={p.id}
-              p={p}
+              lead={<Avatar p={p} size="sm" />}
               label={p.name}
               on={e.ids.includes(p.id)}
               onPress={() => toggle(p.id)}

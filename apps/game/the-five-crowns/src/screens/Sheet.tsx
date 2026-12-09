@@ -20,9 +20,9 @@ import {
 } from '../logic/sheet';
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
-import { Avatar, Btn, Txt } from '../ui/kit';
-import { Panel } from '../ui/layout';
 import { FONTS, mix } from '../ui/theme';
+import { Avatar } from '../scoring/Avatar';
+import { Btn, Panel, Txt } from '@studio-outlap/core';
 
 export type SheetOpen = { mode: 'new' | 'edit'; idx: number };
 
