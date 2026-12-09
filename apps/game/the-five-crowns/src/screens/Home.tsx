@@ -1,20 +1,32 @@
 /** Accueil (homeView de la v71). */
 import React from 'react';
-import { Pressable, View } from 'react-native';
-import { SUIT_GLYPHS } from '../logic/colors';
-import { isDone, leaders } from '../logic/game';
-import type { Game } from '../logic/types';
-import { useApp } from '../state/AppState';
-import { useNav } from '../state/Nav';
-import { SUIT_TOKENS } from '../ui/theme';
+import {
+  Btn,
+  IconBtn,
+  NavRow,
+  Screen,
+  Tag,
+  Txt,
+  useNav,
+  useStore,
+  useStyle,
+} from '@studio-outlap/core';
+import { AvatarRow, type Game, isDone, leaders, useScoringUi } from '../scoring';
+import { SUIT_GLYPHS, SUIT_TOKENS } from '../game/colors';
 import { SuitIcon } from '../game/SuitIcon';
-import { AvatarRow, useScoringUi } from '../scoring';
-import { Btn, IconBtn, NavRow, Screen, Tag, Txt } from '@studio-outlap/core';
 import { Crown } from '../game/Crown';
+import { useGameI18n } from '../game/i18n';
+import { useGameUi } from '../game/gameUi';
+import type { FiveCrownsState } from '../store';
+import { Pressable, View } from 'react-native';
+import type { View as Route } from '../nav';
 
 export function Home() {
-  const { s, tr, pal, update } = useApp();
-  const { ui, go, setUi } = useNav();
+  const { data: s, update } = useStore<FiveCrownsState>();
+  const { pal } = useStyle();
+  const tr = useGameI18n();
+  const { go } = useNav<Route>();
+  const { live: liveOpen, toggleLive } = useGameUi();
   const { openSetup } = useScoringUi();
   const { t } = tr;
   const live = s.games.filter((g) => !isDone(g)).sort((a, b) => b.t - a.t);
@@ -71,11 +83,11 @@ export function Home() {
         label={t('home.live')}
         count={live.length}
         live
-        expanded={ui.acc.live}
-        onPress={() => setUi((u) => ({ ...u, acc: { live: !u.acc.live } }))}
-        style={{ marginTop: 14, marginBottom: ui.acc.live ? 10 : 0 }}
+        expanded={liveOpen}
+        onPress={toggleLive}
+        style={{ marginTop: 14, marginBottom: liveOpen ? 10 : 0 }}
       />
-      {ui.acc.live ? (
+      {liveOpen ? (
         live.length ? (
           live.map((g) => <LiveCard key={g.id} g={g} onPress={() => open(g)} />)
         ) : (
@@ -108,7 +120,8 @@ export function Home() {
 }
 
 function LiveCard({ g, onPress }: { g: Game; onPress: () => void }) {
-  const { tr, pal } = useApp();
+  const { pal } = useStyle();
+  const tr = useGameI18n();
   const { t } = tr;
   const r = g.rounds.length;
   const L = leaders(g);

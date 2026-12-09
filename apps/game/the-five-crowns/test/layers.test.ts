@@ -26,7 +26,7 @@ describe('règle des trois couches', () => {
 
   it('scoring/ ne reçoit du jeu que scoring-config.ts', async () => {
     const f = path.join(APP, 'scoring/Virtuel.ts');
-    expect(await errors(f, "export { WILDS } from '../logic/rules';")).toBe(1);
+    expect(await errors(f, "export { WILDS } from '../game/rules';")).toBe(1);
     expect(await errors(f, "export { MAXP } from '../game/scoring-config';")).toBe(0);
     expect(await errors(f, "export { isDone } from './game';")).toBe(0);
   });

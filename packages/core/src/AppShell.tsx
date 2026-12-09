@@ -5,12 +5,12 @@
 import React, { useEffect } from 'react';
 import { BackHandler, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { I18nProvider, type Strings } from './i18n';
+import { I18nProvider, useI18n, type Strings } from './i18n';
 import { NavProvider, useNav, type Parents } from './nav';
 import { StoreProvider, UnreadableBanner, useStore, type CoreSettings } from './store';
 import { BASE_BG, StyleProvider, useCoreFonts, useStyle, type AppStyle } from './style';
 import { TestBanner } from './TestBanner';
-import { ToastHost, ToastProvider } from './ui/Toast';
+import { ToastHost, ToastProvider, useToast } from './ui/Toast';
 
 export type AppShellProps<T extends CoreSettings, S extends string> = {
   /** Clé d'enregistrement des données (une par app ; elle ne change jamais). */
@@ -83,6 +83,16 @@ function Frame({ children }: { children: React.ReactNode }) {
   const { pal } = useStyle();
   const { back } = useNav();
   const insets = useSafeAreaInsets();
+
+  // « Mémoire pleine » : une seule fois, jusqu'à la prochaine écriture réussie.
+  const { writeFailed } = useStore();
+  const { t } = useI18n();
+  const { showToast } = useToast();
+  useEffect(() => {
+    if (writeFailed) showToast(t('save.full'));
+    // Le message n'est montré qu'au passage à l'échec, pas à chaque changement de langue.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [writeFailed, showToast]);
 
   // Bouton retour d'Android = bouton ← de l'écran (les panneaux se ferment d'eux-mêmes).
   useEffect(() => {

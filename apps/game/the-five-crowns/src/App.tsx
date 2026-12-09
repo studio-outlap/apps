@@ -1,26 +1,31 @@
 /** Racine de Les 5 Rois : la racine commune de core, les fournisseurs de l'app et ses écrans. */
-import { AppShell, CheckRow, coreScreen, useI18n, useKeepScreenOn } from '@studio-outlap/core';
+import {
+  AppShell,
+  CheckRow,
+  coreScreen,
+  useI18n,
+  useKeepScreenOn,
+  useNav,
+  useStore,
+} from '@studio-outlap/core';
 import React from 'react';
+import { GameUiProvider } from './game/gameUi';
+import { GAME_STRINGS } from './game/i18n';
 import { FIVE_CROWNS_STYLE } from './game/style';
-import { GAME_STRINGS } from './i18n';
-import { BACK } from './nav';
+import { BACK, type View } from './nav';
 import { GroupScreen, History, Players, SCORING_STRINGS, ScoringProviders, Setup } from './scoring';
-import { GameScreen } from './screens/Game';
+import { GameScreen } from './screens/game/GameScreen';
 import { Home } from './screens/Home';
 import { RulesScreen } from './screens/Rules';
-import { AppProvider, useApp } from './state/AppState';
-import { NavProvider, useNav } from './state/Nav';
-import { emptyData, readState, STORE_KEY } from './store';
+import { emptyData, readState, STORE_KEY, type FiveCrownsState } from './store';
 
 const STRINGS = [SCORING_STRINGS, GAME_STRINGS];
 
 function Providers({ children }: { children: React.ReactNode }) {
   return (
-    <AppProvider>
-      <NavProvider>
-        <ScoringProviders>{children}</ScoringProviders>
-      </NavProvider>
-    </AppProvider>
+    <ScoringProviders>
+      <GameUiProvider>{children}</GameUiProvider>
+    </ScoringProviders>
   );
 }
 
@@ -42,13 +47,13 @@ export default function App() {
 
 /** Ligne « Animation de victoire », ajoutée par le jeu aux réglages « Confort ». */
 function CelebRow() {
-  const { s, update } = useApp();
+  const { data, update } = useStore<FiveCrownsState>();
   const { t } = useI18n();
   return (
     <CheckRow
       label={t('set.celeb')}
       hint={t('set.celeb.hint')}
-      on={s.celeb}
+      on={data.celeb}
       onPress={() => update((x) => ({ ...x, celeb: !x.celeb }))}
       last
     />
@@ -56,8 +61,7 @@ function CelebRow() {
 }
 
 function Router() {
-  const { ui } = useNav();
-  const view = ui.view;
+  const { view } = useNav<View>();
   // Écran gardé allumé pendant une partie (réglage « Confort »).
   useKeepScreenOn(view === 'game');
   const common = coreScreen(view, <CelebRow />);

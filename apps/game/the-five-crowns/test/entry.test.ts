@@ -1,5 +1,5 @@
-import * as sh from '../src/logic/sheet';
-import type { Game } from '../src/logic/types';
+import * as sh from '../src/game/entry';
+import type { Game } from '../src/scoring';
 
 const g: Game = {
   id: 'g',

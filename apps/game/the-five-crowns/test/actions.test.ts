@@ -1,7 +1,6 @@
 import * as A from '../src/scoring';
-import { saveSheet } from '../src/logic/actions';
-import { emptyState } from '../src/logic/types';
-import { newSheet, typeRow, zeroRow } from '../src/logic/sheet';
+import { saveSheet, newSheet, typeRow, zeroRow } from '../src/game/entry';
+import { emptyData as emptyState } from '../src/store';
 
 function withPlayers(...names: string[]) {
   let s = emptyState();

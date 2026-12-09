@@ -1,15 +1,15 @@
 /**
- * Fabrique `state-ref.json`, les données de référence de la TEST n°13 (commit 9a105ff),
- * et `state-ref-read.json`, ces données telles que le code de la TEST n°13 les relit.
- * Lancé une seule fois, à la main : REF_WRITE=1 npx jest build-ref
- * Sans REF_WRITE, il vérifie seulement que le fichier enregistré n'a pas changé.
+ * `state-ref.json` (données de référence) et `state-ref-read.json` (ces données telles
+ * que l'app les relit) ont été fabriqués une fois, avec le code de la TEST n°13
+ * (commit 9a105ff), par les actions ci-dessous (tranche 0 de la reconstruction).
+ * Le code reconstruit rejoue maintenant les mêmes actions : il doit refaire exactement
+ * les mêmes données et les relire de la même façon. Les fichiers ne sont jamais réécrits.
  */
 import fs from 'fs';
 import path from 'path';
-import * as A from '../../src/logic/actions';
-import { normalize } from '../../src/logic/persist';
-import { addCard, newSheet, typeRow, zeroRow, type Sheet } from '../../src/logic/sheet';
-import { emptyState, type State } from '../../src/logic/types';
+import { addCard, newSheet, saveSheet, typeRow, zeroRow, type Sheet } from '../../src/game/entry';
+import * as A from '../../src/scoring';
+import { emptyData as emptyState, normalize, type FiveCrownsState as State } from '../../src/store';
 
 const FILE = path.join(__dirname, 'state-ref.json');
 /** Les mêmes données telles que la TEST n°13 les relit au démarrage (lecture prudente). */
@@ -30,7 +30,7 @@ function playRound(s: State, gameId: string, k: number): State {
     if (v === trump) v += 1;
     sh = i === winner ? zeroRow(sh, i) : typeRow(sh, i, String(v));
   }
-  return A.saveSheet(s, gameId, sh)!;
+  return saveSheet(s, gameId, sh)!;
 }
 
 /** Manche saisie carte par carte (pour enregistrer le détail des cartes). */
@@ -41,7 +41,7 @@ function playRoundWithCards(s: State, gameId: string): State {
   sh = addCard(addCard(sh, 1, 5), 1, 13);
   sh = addCard(sh, 2, 50);
   for (let i = 3; i < g.players.length; i++) sh = typeRow(sh, i, '9');
-  return A.saveSheet(s, gameId, sh)!;
+  return saveSheet(s, gameId, sh)!;
 }
 
 export function buildReference(): State {
@@ -85,10 +85,6 @@ test('données de référence (state-ref.json)', () => {
   expect(ref.games).toHaveLength(4);
   expect(ref.games.at(-1)!.rounds).toHaveLength(5);
   const read = JSON.parse(JSON.stringify(normalize(ref)));
-  if (process.env.REF_WRITE === '1') {
-    fs.writeFileSync(FILE, JSON.stringify(ref, null, 2) + '\n');
-    fs.writeFileSync(READ_FILE, JSON.stringify(read, null, 2) + '\n');
-  }
   expect(JSON.parse(fs.readFileSync(FILE, 'utf8'))).toEqual(ref);
   expect(JSON.parse(fs.readFileSync(READ_FILE, 'utf8'))).toEqual(read);
 });

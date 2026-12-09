@@ -1,8 +1,8 @@
 /** Saisie d'une manche (drawSheet de la v71) : un joueur par ligne, touches cartes, contrôles. */
 import React, { useState } from 'react';
-import { Pressable, TextInput, View } from 'react-native';
-import { saveSheet } from '../logic/actions';
-import { WILDS, faceLabel, supply } from '../logic/rules';
+import { Btn, FONTS, mix, Panel, Txt, useBuzz, useStore, useStyle } from '@studio-outlap/core';
+import { Avatar, type Game } from '../scoring';
+import { faceLabel, supply, WILDS } from '../game/rules';
 import {
   addCard,
   badRows,
@@ -13,37 +13,39 @@ import {
   newSheet,
   removeCard,
   rowSummary,
+  saveSheet,
+  type Sheet,
   sheetStatus,
   typeRow,
   zeroRow,
-  type Sheet,
-} from '../logic/sheet';
-import type { Game } from '../logic/types';
-import { useApp } from '../state/AppState';
-import { FONTS, mix } from '../ui/theme';
-import { Avatar } from '../scoring';
-import { Btn, Panel, Txt } from '@studio-outlap/core';
+} from '../game/entry';
+import { useGameI18n } from '../game/i18n';
+import type { FiveCrownsState } from '../store';
+import { Pressable, TextInput, View } from 'react-native';
 
-export type SheetOpen = { mode: 'new' | 'edit'; idx: number };
+export type EntryOpen = { mode: 'new' | 'edit'; idx: number };
 
 type Stacked = { sheet: Sheet; focus: number; stash: Stacked | null };
 
-function build(g: Game, o: SheetOpen): Sheet {
+function build(g: Game, o: EntryOpen): Sheet {
   return o.mode === 'edit' ? editSheet(g, o.idx) : newSheet(g);
 }
 
-export function SheetPanel({
+export function ScoreEntry({
   g,
   open,
   onClose,
   onSavedNew,
 }: {
   g: Game;
-  open: SheetOpen;
+  open: EntryOpen;
   onClose: () => void;
   onSavedNew: (last: boolean) => void;
 }) {
-  const { tr, pal, update, buzz } = useApp();
+  const { update } = useStore<FiveCrownsState>();
+  const { pal } = useStyle();
+  const tr = useGameI18n();
+  const buzz = useBuzz();
   const { t, tn } = tr;
   const [st, setSt] = useState<Stacked>(() => ({ sheet: build(g, open), focus: -1, stash: null }));
   const s = st.sheet;
@@ -338,7 +340,7 @@ export function SheetPanel({
 }
 
 function Pill({ text, lim, full }: { text: string; lim?: boolean; full?: boolean }) {
-  const { pal } = useApp();
+  const { pal } = useStyle();
   return (
     <View
       style={{

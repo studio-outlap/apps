@@ -1,4 +1,4 @@
-import { cardValues, faceLabel, nearest, okScore, reach, WILDS } from '../src/logic/rules';
+import { cardValues, faceLabel, nearest, okScore, reach, WILDS } from '../src/game/rules';
 
 /** Références relevées sur la version HTML v71 : [nb de scores, max, empreinte, 6 premiers]. */
 const V71 = [

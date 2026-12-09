@@ -1,5 +1,5 @@
 import { mergeStrings } from '@studio-outlap/core';
-import { GAME_STRINGS } from '../src/i18n';
+import { GAME_STRINGS } from '../src/game/i18n';
 import { SCORING_STRINGS } from '../src/scoring';
 import ref from './fixtures/strings-ref.json';
 

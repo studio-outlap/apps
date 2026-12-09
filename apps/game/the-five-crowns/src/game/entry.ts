@@ -1,5 +1,5 @@
 /**
- * Saisie d'une manche : état et règles, sans aucun affichage (identique à la v71).
+ * Saisie d'une manche par cartes : état et règles, sans aucun affichage (identique à la v71).
  *
  * Pour chaque joueur on garde :
  * - `base` : nombre tapé au clavier (ou '0' via « 0 pt »), '' si rien ;
@@ -7,8 +7,7 @@
  * - `vals` : score affiché = base + somme des cartes (999 au plus).
  */
 import { cardsInRound, okScore, reach, nearest, supply } from './rules';
-import { withRound } from '../scoring';
-import type { Game } from './types';
+import { saveRound, withRound, type Game, type ScoringData } from '../scoring';
 
 export type Sheet = {
   mode: 'new' | 'edit';
@@ -152,5 +151,17 @@ export function applySheet(g: Game, s: Sheet): Game | null {
     s.idx,
     s.vals.map((v) => parseInt(v, 10) || 0),
     s.stack.map((a) => a.slice()),
+  );
+}
+
+/** Enregistre la manche saisie dans la partie `gameId` ; null si impossible. */
+export function saveSheet<S extends ScoringData>(s: S, gameId: string, sheet: Sheet): S | null {
+  if (!canSave(sheet)) return null;
+  return saveRound(
+    s,
+    gameId,
+    sheet.idx,
+    sheet.vals.map((v) => parseInt(v, 10) || 0),
+    sheet.stack.map((a) => a.slice()),
   );
 }

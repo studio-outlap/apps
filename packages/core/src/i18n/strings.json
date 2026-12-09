@@ -79,7 +79,8 @@
       "about.offline": "Cette application fonctionne hors ligne. Aucune donnée n'est envoyée : tes parties restent sur ce téléphone. Les mises à jour arrivent par Google Play.",
       "about.versions": "Voir toutes les versions",
       "about.test": "Version de test",
-      "data.unreadable": "Tes données n'ont pas pu être lues. Rien n'a été effacé. Ce que tu fais maintenant ne sera pas enregistré."
+      "data.unreadable": "Tes données n'ont pas pu être lues. Rien n'a été effacé. Ce que tu fais maintenant ne sera pas enregistré.",
+      "save.full": "Mémoire pleine : tes données n’ont pas pu être enregistrées. Libère de la place sur le téléphone."
     },
     "en": {
       "set.comfort": "Game comfort",
@@ -116,7 +117,8 @@
       "about.offline": "This app works offline. No data is sent: your games stay on this phone. Updates come through Google Play.",
       "about.versions": "See all versions",
       "about.test": "Test version",
-      "data.unreadable": "Your data could not be read. Nothing was deleted. What you do now will not be saved."
+      "data.unreadable": "Your data could not be read. Nothing was deleted. What you do now will not be saved.",
+      "save.full": "Storage full: your data could not be saved. Free up space on the phone."
     },
     "es": {
       "set.comfort": "Comodidad de juego",
@@ -153,7 +155,8 @@
       "about.offline": "Esta aplicación funciona sin conexión. No se envía ningún dato: tus partidas se quedan en este teléfono. Las actualizaciones llegan por Google Play.",
       "about.versions": "Ver todas las versiones",
       "about.test": "Versión de prueba",
-      "data.unreadable": "No se pudieron leer tus datos. No se ha borrado nada. Lo que hagas ahora no se guardará."
+      "data.unreadable": "No se pudieron leer tus datos. No se ha borrado nada. Lo que hagas ahora no se guardará.",
+      "save.full": "Memoria llena: no se han podido guardar tus datos. Libera espacio en el teléfono."
     },
     "zh": {
       "set.comfort": "游戏舒适度",
@@ -190,7 +193,8 @@
       "about.offline": "此应用可离线使用。不会发送任何数据：你的对局保存在这部手机上。更新通过 Google Play 提供。",
       "about.versions": "查看所有版本",
       "about.test": "测试版",
-      "data.unreadable": "无法读取你的数据。没有删除任何内容。你现在的操作不会被保存。"
+      "data.unreadable": "无法读取你的数据。没有删除任何内容。你现在的操作不会被保存。",
+      "save.full": "存储空间已满：无法保存你的数据。请释放手机空间。"
     },
     "pt": {
       "set.comfort": "Conforto de jogo",
@@ -227,7 +231,8 @@
       "about.offline": "Este aplicativo funciona off-line. Nenhum dado é enviado: suas partidas ficam neste telefone. As atualizações chegam pelo Google Play.",
       "about.versions": "Ver todas as versões",
       "about.test": "Versão de teste",
-      "data.unreadable": "Não foi possível ler seus dados. Nada foi apagado. O que você fizer agora não será salvo."
+      "data.unreadable": "Não foi possível ler seus dados. Nada foi apagado. O que você fizer agora não será salvo.",
+      "save.full": "Memória cheia: não foi possível guardar os teus dados. Liberta espaço no telemóvel."
     },
     "ja": {
       "set.comfort": "ゲームの快適さ",
@@ -264,7 +269,8 @@
       "about.offline": "このアプリはオフラインで動作します。データは送信されません。ゲームはこの端末に保存されます。アップデートは Google Play から届きます。",
       "about.versions": "すべてのバージョンを見る",
       "about.test": "テスト版",
-      "data.unreadable": "データを読み込めませんでした。何も削除されていません。これから行う操作は保存されません。"
+      "data.unreadable": "データを読み込めませんでした。何も削除されていません。これから行う操作は保存されません。",
+      "save.full": "ストレージがいっぱいです。データを保存できませんでした。スマートフォンの空き容量を増やしてください。"
     },
     "de": {
       "set.comfort": "Spielkomfort",
@@ -301,7 +307,8 @@
       "about.offline": "Diese App funktioniert offline. Es werden keine Daten gesendet: Deine Spiele bleiben auf diesem Handy. Updates kommen über Google Play.",
       "about.versions": "Alle Versionen ansehen",
       "about.test": "Testversion",
-      "data.unreadable": "Deine Daten konnten nicht gelesen werden. Es wurde nichts gelöscht. Was du jetzt tust, wird nicht gespeichert."
+      "data.unreadable": "Deine Daten konnten nicht gelesen werden. Es wurde nichts gelöscht. Was du jetzt tust, wird nicht gespeichert.",
+      "save.full": "Speicher voll: Deine Daten konnten nicht gespeichert werden. Schaffe Platz auf dem Handy."
     },
     "pl": {
       "set.comfort": "Komfort gry",
@@ -338,7 +345,8 @@
       "about.offline": "Ta aplikacja działa offline. Żadne dane nie są wysyłane: twoje gry zostają na tym telefonie. Aktualizacje przychodzą przez Google Play.",
       "about.versions": "Zobacz wszystkie wersje",
       "about.test": "Wersja testowa",
-      "data.unreadable": "Nie udało się odczytać twoich danych. Nic nie zostało usunięte. To, co teraz zrobisz, nie zostanie zapisane."
+      "data.unreadable": "Nie udało się odczytać twoich danych. Nic nie zostało usunięte. To, co teraz zrobisz, nie zostanie zapisane.",
+      "save.full": "Brak miejsca: nie udało się zapisać danych. Zwolnij miejsce w telefonie."
     }
   }
 }

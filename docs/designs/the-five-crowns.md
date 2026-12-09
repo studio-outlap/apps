@@ -935,6 +935,28 @@ D7 A, D8 A. Aucun code n'est
     manche (un joueur à 0) → le classement affiche le bon ordre ; une manche sans
     joueur à 0 est refusée.
 
+#### 4.x Écarts au plan, tels que codés (tranche 4)
+
+*   **Textes du jeu** : `src/i18n/game-strings.json` devient `src/game/strings.json` ;
+    `src/game/i18n.ts` fournit `useGameI18n()` (traducteur de core + `wildName`).
+*   **État d'écran du jeu** : `src/game/gameUi.tsx` (`useGameUi()` : onglet des Règles,
+    section « En cours » de l'accueil). L'onglet de la partie est un état local de
+    `GameScreen` (voir 3.x).
+*   **Données** : `src/store.ts` définit `FiveCrownsState` et `normalize`, utilisés par
+    `compat.test.ts`, `persist.test.ts` et `build-ref.test.ts`.
+*   **« Mémoire pleine »** : le message est affiché par la racine commune de core (texte
+    général « tes données… » dans core) ; Les 5 Rois garde son propre texte, qui le
+    remplace.
+*   **`build-ref.test.ts`** n'écrit plus les fichiers de référence : il rejoue les mêmes
+    actions avec le code reconstruit et vérifie qu'il refait exactement les mêmes données.
+*   **`flow.test.tsx`** affiche l'app entière (marges d'écran simulées par la
+    bibliothèque) et vérifie aussi la ligne enregistrée sur le téléphone.
+*   **`size.test.ts`**, résultat : sans photo, 8 joueurs et 500 parties = 0,58 Mo ;
+    avec photos, 54 Mo (8 joueurs, 500 parties) et 2,8 Mo (4 joueurs, 50 parties), parce
+    que chaque partie garde une copie des photos. À traiter avec D6 avant Google Play.
+*   Le menu, l'en-tête et les onglets de la partie sont dans `src/screens/game/` ; la
+    saisie s'appelle `ScoreEntry`.
+
 ### Tranche 5 — Modèle d'app, comparaison et documentation
 
 #### 5.1 `templates/app/` (Créer)

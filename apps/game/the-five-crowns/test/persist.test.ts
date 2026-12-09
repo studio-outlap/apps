@@ -1,5 +1,5 @@
-import { normalize, okPhoto } from '../src/logic/persist';
-import { emptyState } from '../src/logic/types';
+import { okPhoto } from '../src/scoring';
+import { normalize, emptyData as emptyState } from '../src/store';
 
 describe('lecture des données enregistrées', () => {
   it('rien ou n’importe quoi : appli vide', () => {

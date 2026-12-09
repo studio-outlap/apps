@@ -2,7 +2,7 @@
 
 /** Atout de chaque manche : manche 1 → les 3, …, manche 11 → les Rois. */
 export const WILDS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'] as const;
-export { MAXP, ROUNDS } from '../game/scoring-config';
+export { MAXP, ROUNDS } from './scoring-config';
 export const WILD_PTS = 20;
 export const JOKER_PTS = 50;
 
