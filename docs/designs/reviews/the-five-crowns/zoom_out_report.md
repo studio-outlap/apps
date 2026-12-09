@@ -2,6 +2,31 @@
 
 Cible : [`docs/designs/the-five-crowns.md`](../../the-five-crowns.md) (brouillon du 2026-12-09).
 
+## Partie 1 — Zoom Out (architecte sceptique)
+
+Contexte suffisant : **OUI**. Le besoin et ses raisons sont confirmés par le code (`Game.tsx` 842 lignes,
+`kit.tsx` 743, `panels.tsx` 611, `core/theme.ts` inutilisé, `templates/app/` vide).
+Verdict : le socle `packages/core` est justifié par CLAUDE.md §3. Le point faible est la couche
+`<COMPTEURS>` configurable, construite pour une deuxième app qui n'existe pas.
+
+| # | Gravité | Section | Constat | Chemin plus simple |
+|---|---|---|---|---|
+| 1 | Majeur | D1, points 16–25 | Même en option A, le plan ajoute des points d'extension pour une app imaginaire (`GameRules.dealer` à une seule valeur, `lowWins` toujours vrai, contextes `ScoringProvider`/`decor`, emplacements `RoundBanner`/`ScoreEntry`). Contraire à CLAUDE.md §3. | D1 option A **sans paramètres** : dossier séparé, imports directs des constantes des 5 Rois. Les besoins réels du 2e compteur diront quoi paramétrer. |
+| 2 | Majeur | Points 12, 13 | Retravailler `UpdateBanner` (thème, traductions `update.*`, branchement dans `AppShell`) contredit CLAUDE.md §5. | Laisser `update.ts` et `UpdateBanner.tsx` tels quels, montés par l'app. |
+| 3 | Majeur | Points 6, 7 | `createStore` ignore `core/storage.ts` (`loadJSON`/`saveJSON`) ; les réglages font un aller-retour app → core → app. | Construire `createStore` sur `storage.ts` (ou le remplacer explicitement) ; le store de core possède tout l'objet. |
+| 4 | Majeur | Données, point 30 | Renommer les jetons de couleur en interne ajoute une conversion à chaque lecture/écriture, donc un nouveau risque de perte de données, pour des noms plus jolis. | Garder `'--s-heart'` etc. comme valeurs internes, avec un commentaire. |
+| 5 | Majeur | Ordre de travail | Tout est reconstruit avant que l'app remarche ; une régression ne peut pas être isolée. | Garder la reconstruction mais la livrer par tranches qui laissent chacune une app fonctionnelle. |
+| 6 | Majeur | Problème, CUJ 4, G3 | Aucun point du plan ne remplit `templates/app/`, pourtant cité comme raison du travail. | Ajouter ce point (preuve de G3/CUJ 4) ou retirer la promesse. |
+| 7 | Majeur | Questions ouvertes | D1 et D2 sans recommandation pour un propriétaire débutant ; le plan existe en plusieurs versions. D2 B/C changent le retour, en conflit avec G1. | Recommander D2 A (déplacer `state/Nav.tsx` dans core) et D1 A. |
+| 8 | Mineur | Points 7, 8 | `celeb` (animation de victoire) est propre aux compteurs, pas à toutes les apps. | Ligne de réglage ajoutée par l'app. |
+| 9 | Mineur | Socle visuel, règles, points 17/28/29 | Trop de détails bas niveau (couleurs, tailles, listes de fonctions) qui vieilliront. | Renvoyer aux fichiers sources et à la liste de parité ; garder les interfaces entre couches. |
+| 10 | Mineur | Règle de dépendance | Test maison pour les imports. | Règle ESLint `no-restricted-imports`, déjà lancée par `check`. |
+| 11 | Mineur | G4, D4 | Un test de rendu par composant coûte plus qu'il ne rapporte. | Garder D4 pour le test de parcours seulement. |
+| 12 | Mineur | G3 | Objectif en lignes de code. | Juger sur le contenu du dossier de l'app et sur le modèle rempli. |
+
+À garder : format et clé des données, lecture prudente, test de compatibilité avec fixture,
+textes déplacés et comparés, rejet des alternatives B et D, identité Android et workflow inchangés.
+
 ## Partie 2 — Inventive Catalyst (mode REVIEW)
 
 Rapport du relecteur indépendant (traduit et résumé fidèlement).

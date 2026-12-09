@@ -1,32 +1,35 @@
 # Les 5 Rois — reconstruction et base commune des compteurs de points
 
 *   **Auteur :** Claude (pour Studio Outlap)
-*   **Statut :** Brouillon (Draft), à valider par le propriétaire
+*   **Statut :** En revue (version 2, après l'étape 5 de la revue egm)
 *   **Date :** 2026-12-09
 *   **Référence fonctionnelle :** Les 5 Rois TEST n°13 (commit `9a105ff`), testée sur
     téléphone le 09/12/2026 ; inventaire détaillé dans
     [`apps/game/the-five-crowns/FONCTIONNALITES.md`](../../apps/game/the-five-crowns/FONCTIONNALITES.md).
+*   **Rapports de revue :** [`reviews/the-five-crowns/`](reviews/the-five-crowns/).
 
 --------------------------------------------------------------------------------
 
 ## Vue d'ensemble
 
 Les 5 Rois est un compteur de points pour le jeu de cartes « Five Crowns » (11 manches,
-atout qui change à chaque manche, le plus petit total gagne). L'app actuelle est une
-traduction écran par écran d'une page HTML (la « v71 ») vers React Native. Elle marche
+un atout qui change à chaque manche, le plus petit total gagne). L'app actuelle est la
+traduction, écran par écran, d'une page HTML (la « v71 ») en React Native. Elle marche
 (TEST n°13 validée sur téléphone), mais son code n'a pas été pensé pour servir de modèle :
-les composants visuels, la navigation, le stockage et les traductions vivent tous dans
-l'app, et `packages/core` contient un thème qui n'est utilisé par personne.
+composants visuels, navigation, enregistrement et traductions vivent tous dans l'app, et
+`packages/core` contient un thème que personne n'utilise.
 
-Ce document décrit la **reconstruction complète** de l'app à partir de zéro, avec :
+Ce document décrit la **reconstruction complète** de l'app, avec :
 
 1.  exactement les **mêmes règles du jeu**, les **mêmes écrans** et les **mêmes données
     enregistrées** que la TEST n°13 (un téléphone qui a des parties les garde) ;
 2.  un **socle visuel commun** dans `packages/core` (thème, composants, réglages,
-    navigation, enregistrement), que toutes les prochaines apps réutiliseront ;
-3.  une séparation nette entre ce qui est **propre au jeu des 5 Rois** (cartes, atouts,
-    saisie par cartes) et ce qui est **commun à tous les compteurs de points** (joueurs,
-    groupes, parties, manches, totaux, classement, historique, statistiques).
+    navigation, enregistrement, traductions) que toutes les prochaines apps réutiliseront ;
+3.  une séparation nette, **dans l'app**, entre ce qui est propre au jeu des 5 Rois
+    (cartes, atouts, saisie par cartes) et ce qui servira à tous les compteurs de points
+    (joueurs, groupes, parties, totaux, classement, historique, statistiques) ;
+4.  un **modèle d'app** (`templates/app/`) rempli, qui prouve que le socle suffit pour
+    démarrer une nouvelle app.
 
 ## Le problème
 
@@ -34,737 +37,635 @@ Ce document décrit la **reconstruction complète** de l'app à partir de zéro,
     recopier environ 3 000 lignes d'interface (boutons, panneaux, fiche joueur avec photo,
     réglages…) ou repartir de rien. Deux copies divergent vite, et une correction faite
     dans l'une n'arrive jamais dans l'autre.
-*   **Le code porte les traces de sa traduction depuis le HTML** : noms de variables de
-    la v71 (`pal`, `tr`, `ui.sel`, `histN`), jetons de couleur au format CSS
-    (`'--s-heart'`), écran « À propos » de `core` en français seulement alors que l'app
-    parle 8 langues, deux thèmes concurrents (`core/theme.ts` inutilisé et
-    `ui/theme.ts` de l'app).
+*   **Le code porte les traces de sa traduction depuis le HTML** : noms de variables
+    hérités (`pal`, `tr`, `ui.sel`, `histN`), écran « À propos » de `core` en français
+    seulement alors que l'app parle 8 langues, deux thèmes concurrents (`core/theme.ts`
+    inutilisé et `ui/theme.ts` de l'app), fonctions d'enregistrement de `core/storage.ts`
+    que l'app n'utilise pas.
 *   **Gros fichiers** : `Game.tsx` (842 lignes), `kit.tsx` (743), `panels.tsx` (611).
     Une modification touche souvent un fichier qui mélange plusieurs écrans.
-*   **Le modèle `templates/app/` est vide** : il attend justement une app de référence
-    propre.
-
-Solution proposée : reconstruire l'app en trois couches (socle commun, logique commune
-des compteurs, jeu des 5 Rois), en gardant le format des données à l'identique, et en
-vérifiant la parité avec la TEST n°13 par les tests existants (portés) et par une
-comparaison écran par écran.
+*   **Le modèle `templates/app/` est vide** : il attend une app de référence propre.
 
 ## Objectifs
 
-*   **G1 — Parité fonctionnelle :** chaque ligne cochée de `FONCTIONNALITES.md` existe
-    dans la nouvelle app et se comporte comme dans la TEST n°13 (y compris la décision du
-    propriétaire : pas de message après l'enregistrement d'une manche).
+*   **G1 — Parité fonctionnelle :** chaque ligne de `FONCTIONNALITES.md` existe dans la
+    nouvelle app et se comporte comme dans la TEST n°13, y compris la décision du
+    propriétaire « pas de message après l'enregistrement d'une manche » et le bouton
+    retour qui ramène toujours au même écran parent.
 *   **G2 — Données conservées :** même clé d'enregistrement
-    (`the-five-crowns.state.v1`) et même format JSON. Ouvrir la nouvelle version sur un
-    téléphone qui a la TEST n°13 ou la 1.0.2 affiche les mêmes joueurs, groupes, parties
-    et réglages, sans action de l'utilisateur. Vérifié par un test automatique qui relit
-    un fichier de données produit par l'ancienne version.
-*   **G3 — Socle commun :** au moins 80 % du code d'interface (en lignes) vit dans
-    `packages/core` ou dans la couche commune des compteurs ; l'app ne contient que ce qui
-    est propre aux 5 Rois. Une nouvelle app peut afficher un écran thémé, traduit, avec
-    réglages et « À propos », en écrivant moins de 50 lignes.
-*   **G4 — Qualité :** `npm run check` passe ; la logique (règles, saisie, statistiques,
-    lecture des données, traductions) garde au moins la couverture des tests actuels
-    (7 fichiers de tests portés sans changer les résultats attendus), et chaque composant
-    commun a au moins un test de rendu.
-*   **G5 — Build TEST intact :** le workflow `build-test.yml` continue de fabriquer la
-    variante TEST sans modification de son principe (même commande, même APK).
+    (`the-five-crowns.state.v1`) et même format JSON, champ par champ. Ouvrir la nouvelle
+    version sur un téléphone qui a la TEST n°13 ou la 1.0.2 affiche les mêmes joueurs,
+    groupes, parties et réglages, sans action de l'utilisateur. Vérifié par un test qui
+    relit un fichier de données écrit par l'ancienne version.
+*   **G3 — Socle commun prouvé par le modèle :** `templates/app/` contient une app
+    minimale (configuration TEST/PROD, un écran d'accueil) qui démarre avec thème
+    clair/sombre/système, textes communs en 8 langues, taille du texte, « À propos »,
+    bandeau TEST, bouton retour Android et enregistrement automatique, **sans recopier
+    aucun composant**. Le dossier de l'app Les 5 Rois ne contient plus aucun composant
+    générique (bouton, carte, panneau, champ…).
+*   **G4 — Qualité :** `npm run check` passe ; les 7 fichiers de tests actuels sont
+    portés **sans changer les résultats attendus** ; un test de parcours vérifie « créer
+    des joueurs → lancer une partie → saisir une manche → voir le classement ».
+*   **G5 — Build TEST intact :** `build-test.yml` continue de fabriquer la variante TEST
+    sans modification (même commande, même APK, taille à ±5 % de la TEST n°13).
+*   **G6 — Chaque étape laisse une app qui marche :** la reconstruction est faite en
+    tranches ; après chaque tranche (un commit), l'app démarre et `npm run check` passe.
 
 ## Hors objectifs
 
 *   **Nouvelles fonctionnalités** : aucune. Pas de nouvel écran, pas de nouvelle règle,
-    pas de changement de textes (les 8 langues sont reprises telles quelles).
-*   **Changement d'apparence** : le design visuel (couleurs, polices Fredoka / DM Sans,
-    formes, tailles) reste celui de la TEST n°13. La reconstruction change le code, pas ce
-    que voit la famille. Un éventuel travail de design est un projet séparé.
-*   **Google Play** : production d'AAB, envoi vers Play, retrait du module de mise à jour
-    et de `REQUEST_INSTALL_PACKAGES` (étape 4, document séparé). Le module de mise à jour
-    GitHub est **conservé tel quel** dans cette reconstruction (règle de CLAUDE.md : il
-    disparaît dans la première version envoyée sur Play, pas avant).
-*   **iPhone, web** : l'app reste Android uniquement. La cible web ne sert qu'aux captures
-    d'écran de vérification.
-*   **Migration des données** : aucune, puisque le format ne change pas.
-*   **Créer le deuxième compteur de points** : le document prépare la base commune, il ne
-    crée pas de deuxième app.
+    pas de changement de texte (les 8 langues sont reprises telles quelles ; seul l'écran
+    « À propos » reçoit ses traductions, voir « Traductions »).
+*   **Changement d'apparence** : couleurs, polices Fredoka / DM Sans, formes et tailles
+    restent ceux de la TEST n°13. La reconstruction change le code, pas ce que voit la
+    famille.
+*   **Google Play** : AAB, envoi vers Play, retrait du module de mise à jour et de
+    `REQUEST_INSTALL_PACKAGES` (étape 4, préparée séparément). Le module de mise à jour
+    GitHub (`update.ts`, `UpdateBanner.tsx`) est **laissé tel quel**, sans traduction ni
+    nouveau thème (CLAUDE.md §5 : ne pas l'étendre).
+*   **Module partagé `packages/scoring`** : pas maintenant (voir D1). La logique commune
+    aux compteurs est rangée dans l'app de façon à pouvoir être déplacée d'un bloc.
+*   **Rendre configurable pour un deuxième compteur** (règles « le plus haut total gagne »,
+    équipes, distributeur fixe…) : rien n'est paramétré tant qu'un deuxième compteur n'en
+    a pas besoin.
+*   **Changer la façon d'enregistrer** (photos en double dans chaque partie, objet unique
+    réécrit à chaque action) : limite connue, documentée en « Améliorations futures » ;
+    cette reconstruction mesure seulement la taille atteinte (voir Exigences).
+*   **iPhone, web** : Android uniquement ; le web ne sert qu'aux captures de vérification.
 
-## Questions ouvertes (décisions du propriétaire)
+## Décisions du propriétaire
 
-Ces quatre points ont plusieurs réponses défendables. Le document décrit les options ;
-le propriétaire choisit. Le plan d'implémentation utilise des chemins `<COMPTEURS>` qui
-dépendent de la décision D1.
+Recommandation de l'auteur pour chaque point ; le propriétaire choisit.
 
-*   **D1 — Où vit la logique commune des compteurs de points** (joueurs, groupes,
-    parties, totaux, classement, statistiques, fiche joueur avec photo et couleur, écrans
-    Joueurs / Groupes / Historique / Nouvelle partie, célébration) ?
-    *   **Option A — Dans l'app, dans un dossier séparé** `apps/game/the-five-crowns/src/scoring/`,
-        prêt à être déplacé. Respecte la règle actuelle de CLAUDE.md (« un module partagé
-        seulement quand deux apps en ont besoin »). Inconvénient : le deuxième compteur
-        devra d'abord faire ce déplacement (un travail de quelques heures, avec risque de
-        régression sur Les 5 Rois). Échoue si le deuxième compteur arrive vite : le
-        déplacement se fait dans l'urgence.
-    *   **Option B — Dans un nouveau module partagé `packages/scoring`, dès maintenant.**
-        Le deuxième compteur l'utilise directement. Inconvénient : on décide aujourd'hui de
-        ce qui est « commun » sans deuxième app pour le vérifier ; certaines parties
-        (célébration avec pluie de symboles de cartes, avatar avec symbole de couleur)
-        devront être rendues configurables, ce qui ajoute du code. Contredit la règle
-        actuelle de CLAUDE.md, qu'il faudrait modifier. Échoue si le deuxième compteur a
-        un modèle très différent (scores par équipes, score qui monte au lieu de
-        descendre) : `packages/scoring` devra alors être retouché.
-    *   **Option C — Mixte :** la logique pure (types, totaux, classement, statistiques,
-        lecture des données) dans `packages/scoring` ; les écrans restent dans l'app.
-        Moins de code configurable qu'en B, mais le deuxième compteur doit recopier les
-        écrans (environ 1 500 lignes), donc deux copies d'interface à maintenir.
+*   **D1 — Où ranger la logique commune des compteurs de points** (joueurs, groupes,
+    parties, totaux, classement, statistiques, fiche joueur, écrans Joueurs / Groupe /
+    Historique / Nouvelle partie, célébration) ?
+    *   **Option A (recommandée) — Dans l'app, dans un dossier `src/scoring/` organisé
+        comme un module :** une seule porte d'entrée (`src/scoring/index.ts`), aucun
+        import vers le reste de l'app, vérifié par une règle ESLint. Respecte la règle de
+        CLAUDE.md (« un module partagé seulement quand deux apps en ont besoin »). Le jour
+        du deuxième compteur, le dossier devient `packages/scoring` par un déplacement de
+        fichiers et un `package.json`, et c'est le deuxième compteur qui dira ce qu'il
+        faut rendre configurable. Inconvénient : quelques heures de travail à ce moment-là.
+    *   **Option B — `packages/scoring` dès maintenant.** Le deuxième compteur l'utilise
+        directement. Inconvénient : il faut deviner aujourd'hui ce qui sera commun et
+        rendre configurables des choses que Les 5 Rois seule utilise ; contredit la règle
+        actuelle de CLAUDE.md. Échoue si le deuxième compteur a un modèle très différent
+        (équipes, score qui monte).
 *   **D2 — Navigation entre les écrans.**
-    *   **Option A — Navigation maison** (comme aujourd'hui) : un écran à la fois, une
-        table « écran → écran précédent » pour le bouton ← et le bouton retour d'Android,
-        déplacée dans `packages/core`. Aucune dépendance ajoutée. Pas d'animation de
-        transition entre écrans, pas de « pile » d'historique (le retour va toujours au
-        même écran parent).
-    *   **Option B — `expo-router`** (navigation officielle d'Expo, un fichier par écran).
-        Transitions natives, gestion du retour standard. Ajoute 4 à 6 dépendances, change
-        la structure des dossiers de toutes les apps et la façon de passer des données
-        entre écrans ; le comportement du bouton retour peut différer légèrement de la
-        TEST n°13 (il revient à l'écran précédent réellement visité, pas au parent fixe).
-    *   **Option C — `@react-navigation/native-stack`** (la bibliothèque sous
-        `expo-router`, sans les fichiers par écran). Transitions natives, moins de
-        changements de structure qu'en B, 3 dépendances ajoutées ; même différence de
-        comportement du retour qu'en B.
-*   **D3 — Polices et couleurs communes.** Le socle commun reprend-il l'identité visuelle
-    des 5 Rois (Fredoka pour les titres, DM Sans pour le texte, fonds gris-bleu, accent
-    doré) comme **style de toute la collection**, chaque app ne changeant que sa couleur
-    d'accent et ses couleurs propres (ex. les 5 couleurs de cartes) ? Ou chaque app
-    choisit-elle aussi ses polices ? Le document suppose le premier choix (une collection
-    reconnaissable, moins de travail par app) ; le second ajoute un réglage de polices
-    par app dans le thème.
-*   **D4 — Tests de rendu des écrans.** Ajouter `@testing-library/react-native` (outil de
-    test standard, utilisé seulement pendant les tests, rien dans l'APK) pour vérifier
-    automatiquement les parcours principaux (lancer une partie, saisir une manche) ?
-    Sans lui, seule la logique est testée automatiquement et les écrans sont vérifiés à la
-    main et par captures. Le document suppose « oui ».
+    *   **Option A (recommandée) — Navigation maison, déplacée dans `packages/core` :**
+        un écran à la fois, une table « écran → écran parent » pour ← et pour le bouton
+        retour d'Android. C'est le fonctionnement de la TEST n°13 (87 lignes aujourd'hui),
+        sans dépendance ajoutée. Pas d'animation de transition entre les écrans.
+    *   **Option B — Bibliothèque de navigation (`@react-navigation/native-stack`) :**
+        transitions animées natives. Ajoute 3 dépendances (poids de l'APK) et une couche à
+        maintenir à chaque mise à jour d'Expo ; il faut forcer le retour vers le parent
+        fixe pour garder le comportement actuel.
+*   **D3 — Polices et couleurs communes.** Le socle reprend l'identité des 5 Rois
+    (Fredoka pour les titres, DM Sans pour le texte, fonds gris-bleu) comme **style par
+    défaut de toute la collection** ; chaque app choisit sa couleur d'accent et ses
+    couleurs propres. Une app pourra changer de polices plus tard par un champ facultatif,
+    ajouté seulement le jour où une app le demande. (Recommandé ; l'autre choix est que
+    chaque app choisisse ses polices dès maintenant.)
+*   **D4 — Outil de test des écrans.** Ajouter `@testing-library/react-native` (sert
+    uniquement aux tests automatiques, rien dans l'APK) pour le test de parcours de G4.
+    (Recommandé ; sans lui, les écrans ne sont vérifiés qu'à la main et par captures.)
 
 ## Parcours principaux (CUJ)
 
 ### CUJ 1 : Mise à jour sans perte de données
 
-*   **Étant donné** un téléphone avec Les 5 Rois TEST n°13 (ou PROD 1.0.2), 5 joueurs dont
-    un avec photo, 2 groupes, 3 parties terminées, 1 partie en cours à la manche 6, thème
-    sombre, langue allemande, texte « Grande ».
+*   **Étant donné** un téléphone avec Les 5 Rois TEST n°13 (ou PROD 1.0.2), 5 joueurs
+    dont un avec photo, 2 groupes, 3 parties terminées, 1 partie en cours à la manche 6,
+    thème sombre, langue allemande, texte « Grande ».
 *   **Quand** la nouvelle version est installée par-dessus, puis ouverte.
 *   **Alors** l'accueil montre la partie en cours (manche 6 sur 11, même meneur, même
-    atout), « Parties terminées 3 », « Liste des joueurs 5 » ; le thème sombre, l'allemand
-    et la grande taille de texte sont actifs ; la photo du joueur s'affiche ; les
-    statistiques d'un groupe sont identiques à celles d'avant.
+    atout), « Parties terminées 3 », « Liste des joueurs 5 » ; thème sombre, allemand et
+    grande taille sont actifs ; la photo s'affiche ; les statistiques d'un groupe sont
+    identiques à celles d'avant.
 
 ### CUJ 2 : Une partie complète
 
 *   **Étant donné** une app vide.
 *   **Quand** l'utilisateur ajoute 3 joueurs depuis « Nouvelle partie », change l'ordre
-    avec ↑, lance la partie, saisit 11 manches (dont une en touchant les cartes 5, 5, R et
-    joker, une en tapant « 37 », une avec un score impossible corrigé), corrige la
-    manche 4 depuis la saisie de la manche 5, puis enregistre la 11e manche.
+    avec ↑, lance la partie, saisit 11 manches (une en touchant les cartes 5, 5, Roi et
+    joker, une en tapant « 37 », une avec un score impossible), corrige la manche 4 depuis
+    la saisie de la manche 5, puis enregistre la 11e manche.
 *   **Alors** chaque manche n'est acceptée que si tous les scores sont saisis et qu'au
-    moins un joueur est à 0 ; le score impossible est refusé avec « le plus proche » ;
-    la célébration s'affiche (podium, couronne, pluie de symboles, vibration si activée) ;
+    moins un joueur est à 0 ; le score impossible est refusé avec « le plus proche » ; la
+    célébration s'affiche (podium, couronne, pluie de symboles, vibration si activée) ;
     la partie apparaît dans « Parties terminées » avec le bon gagnant et le bon score ;
-    « Revanche » crée une nouvelle partie avec les mêmes joueurs et le même titre.
+    « Revanche » crée une partie avec les mêmes joueurs et le même titre.
 
 ### CUJ 3 : Gérer les joueurs et les groupes
 
 *   **Étant donné** 4 joueurs et 2 parties terminées jouées par les 4.
 *   **Quand** l'utilisateur crée un groupe de ces 4 joueurs, ouvre sa fiche, change la
-    photo et la couleur d'un joueur (couleur libre via le sélecteur), puis supprime un
-    autre joueur (confirmation en 2 temps).
-*   **Alors** la fiche groupe montre les statistiques par joueur (victoires ▸ taux ▸
-    parties) ; le nouveau nom, la photo et la couleur apparaissent aussi dans les parties
-    passées ; la couleur libre apparaît dans « Couleurs récentes » ; le joueur supprimé
-    disparaît de la liste et du groupe, et le groupe, réduit à 3 joueurs, reste.
+    photo et la couleur d'un joueur (couleur libre), puis supprime un autre joueur
+    (confirmation en 2 temps).
+*   **Alors** la fiche groupe montre les statistiques par joueur ; le nouveau nom, la
+    photo et la couleur apparaissent aussi dans les parties passées ; la couleur libre
+    apparaît dans « Couleurs récentes » ; le joueur supprimé disparaît de la liste et du
+    groupe, et le groupe, réduit à 3 joueurs, reste.
 
-### CUJ 4 : Une nouvelle app réutilise le socle
+### CUJ 4 : Une nouvelle app part du modèle
 
 *   **Étant donné** `templates/app/` copié vers `apps/<type>/<nom-app>`.
-*   **Quand** le développeur définit le nom, l'accent et un écran d'accueil.
-*   **Alors** l'app démarre avec thème clair/sombre/système, 8 langues pour les textes
-    communs, taille du texte, « À propos », bandeau TEST, bouton retour d'Android et
-    enregistrement automatique, sans recopier de composant.
+*   **Quand** le développeur change le nom, l'identifiant, l'accent et le texte de
+    l'écran d'accueil.
+*   **Alors** l'app démarre avec tout ce que liste G3, sans recopier de composant, et
+    `npm run check` passe.
 
 ## Plan technique (architecture)
 
 ### Trois couches
 
 ```text
-┌──────────────────────────────────────────────────────────────────────┐
-│ apps/game/the-five-crowns  (propre au jeu des 5 Rois)                  │
-│   règles (atouts, valeurs, scores possibles), saisie par cartes,       │
-│   en-tête de manche, écran Règles et cartes, textes du jeu, icône      │
-└───────────────▲──────────────────────────────────────────────────────┘
-                │ utilise
-┌───────────────┴──────────────────────────────────────────────────────┐
-│ <COMPTEURS>  (commun aux compteurs de points — emplacement : D1)       │
-│   joueurs, groupes, parties, manches, totaux, classement, stats,       │
-│   fiche joueur (photo, couleur), Nouvelle partie, Joueurs, Groupe,     │
-│   Historique, écran de partie (classement / tableau / graphique),      │
-│   célébration de victoire, lecture prudente des données                │
-└───────────────▲──────────────────────────────────────────────────────┘
-                │ utilise
-┌───────────────┴──────────────────────────────────────────────────────┐
-│ packages/core  (commun à TOUTES les apps, sans logique métier)         │
-│   thème (couleurs, polices, tailles), composants (Texte, Bouton,       │
-│   Carte, Panneau, Toast…), navigation, enregistrement, traductions,    │
-│   réglages (thème, langue, taille, confort), À propos, bandeau TEST,   │
-│   vibrations, écran allumé, (mise à jour GitHub jusqu'à Play)          │
-└──────────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│ apps/game/the-five-crowns/src  (hors de scoring/ : propre au jeu)    │
+│   règles (atouts, valeurs, scores possibles), saisie par cartes,     │
+│   écran de partie (bandeau de manche, onglets), accueil, Règles et   │
+│   cartes, couronne et symboles, textes du jeu                        │
+└──────────────▲─────────────────────────────────────────────────────┘
+               │ importe (par scoring/index.ts uniquement)
+┌──────────────┴─────────────────────────────────────────────────────┐
+│ apps/game/the-five-crowns/src/scoring  (commun aux compteurs, D1)    │
+│   données (joueurs, groupes, parties), totaux, classement, stats,    │
+│   lecture prudente des données, avatar, fiche joueur, groupe,        │
+│   Joueurs, Groupe, Historique, Nouvelle partie, célébration          │
+└──────────────▲─────────────────────────────────────────────────────┘
+               │ importe
+┌──────────────┴─────────────────────────────────────────────────────┐
+│ packages/core  (commun à TOUTES les apps, sans logique métier)       │
+│   thème, composants, navigation, enregistrement, traductions,        │
+│   réglages communs, À propos, bandeau TEST, vibration, écran allumé  │
+│   (+ update.ts / UpdateBanner.tsx inchangés jusqu'à Google Play)     │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
-Règle de dépendance : une couche n'importe que la couche du dessous. `packages/core`
-n'importe rien de `<COMPTEURS>` ni d'une app. Un test vérifie cette règle (recherche
-d'imports interdits).
+Règle d'imports, vérifiée par ESLint (`no-restricted-imports`, donc par `npm run lint`
+et `npm run check`) :
+
+*   `packages/core` n'importe rien d'une app ;
+*   `src/scoring/**` n'importe que `@studio-outlap/core`, React, React Native, Expo et
+    d'autres fichiers de `src/scoring/` ;
+*   le reste de l'app importe `src/scoring` uniquement par `src/scoring/index.ts`.
+
+Ce que `scoring/` reçoit du jeu, sans contexte ni objet de configuration, par de simples
+paramètres de composant ou de fonction : le nombre de manches (11) et le seuil
+d'avertissement (7 joueurs) pour les fonctions qui en ont besoin, le petit symbole affiché
+sur l'avatar, les symboles et couleurs de la pluie de la célébration, la liste des
+couleurs proposées aux joueurs. « Le plus petit total gagne » et « le distributeur
+tourne » ne sont **pas** paramétrés (une seule valeur existe aujourd'hui).
 
 ### Données enregistrées (inchangées)
 
-Une seule clé AsyncStorage : `the-five-crowns.state.v1`, contenant un objet JSON. Les
-variantes TEST et PROD sont deux apps Android distinctes : leurs données sont séparées
-par Android. Format, identique au champ près à la TEST n°13 :
+Une seule clé AsyncStorage : `the-five-crowns.state.v1`, un objet JSON. TEST et PROD
+sont deux apps Android distinctes : leurs données sont séparées par Android. Le format
+est celui de la TEST n°13, champ par champ :
 
-| Champ | Type | Sens |
-|---|---|---|
-| `roster` | `Player[]` | Liste des joueurs |
-| `games` | `Game[]` | Toutes les parties (en cours et terminées) |
-| `groups` | `Group[]` | Groupes de joueurs (2 joueurs au moins) |
-| `activeId` | `string \| null` | Partie ouverte |
-| `n` | `number ≥ 1` | Compteur pour fabriquer les identifiants (`r<n>`, `g<n>`, `q<n>`) |
-| `recent` | `string[]` (≤ 10, `#rrggbb`) | Couleurs libres récentes |
-| `theme` | `'system' \| 'light' \| 'dark'` | Thème |
-| `lang` | `string` facultatif | Langue choisie (absente = langue du téléphone) |
-| `fs` | `'vsmall' \| 'small' \| 'normal' \| 'large' \| 'xl'` | Taille du texte |
-| `awake`, `vib`, `celeb` | `boolean` | Confort (défauts : `false`, `true`, `true`) |
+| Champ | Contenu |
+|---|---|
+| `roster`, `games`, `groups` | Joueurs, parties (en cours et terminées), groupes |
+| `activeId` | Partie ouverte |
+| `n` | Compteur pour fabriquer les identifiants (`r<n>`, `g<n>`, `q<n>`) |
+| `recent` | 10 dernières couleurs libres (`#rrggbb`) |
+| `theme`, `lang`, `fs`, `awake`, `vib` | Réglages communs à toutes les apps |
+| `celeb` | Réglage « animation de victoire », propre aux compteurs |
 
-*   `Player` : `{ id, name, suit (0–4), color?: jeton | '#rrggbb' | null, photo?: data URI | null }`.
-    Les jetons de couleur gardent leur forme actuelle (`'--s-heart'`, `'--x-pink'`…),
-    même si le nouveau code les nomme autrement en interne : la conversion se fait à la
-    lecture et à l'écriture, dans un seul fichier, couvert par un test aller-retour.
-*   `Game` : `{ id, t (ms), title?, players: Player[] (copie, ordre de jeu),
-    rounds: number[][], detail?: number[][][], ended?, demo? }`.
-*   `Group` : `{ id, name, ids: string[] }`.
+Formes exactes de `Player`, `Game`, `Group` : celles de
+`apps/game/the-five-crowns/src/logic/types.ts` (commit `9a105ff`), recopiées sans
+changement dans `src/scoring/types.ts`. Les couleurs gardent leurs valeurs actuelles,
+y compris les jetons au format `'--s-heart'`, `'--x-pink'` : ce sont des identifiants
+enregistrés, utilisés tels quels par le nouveau code (aucune conversion).
 
-La lecture reste « prudente » comme aujourd'hui (`persist.ts`) : tout champ abîmé est
-ignoré ou remplacé par sa valeur par défaut, une photo n'est acceptée que si c'est une
-image JPEG/PNG/WebP encodée, une couleur que si c'est un jeton ou `#rrggbb`. Les tests
-actuels de `persist.test.ts` sont portés sans changer leurs résultats attendus, et un
-nouveau test relit un fichier `fixtures/state-test13.json` écrit par l'ancienne version.
+La lecture reste « prudente » (comportement de `logic/persist.ts`) : un champ abîmé est
+ignoré ou remplacé par sa valeur par défaut ; une photo n'est acceptée que si c'est une
+image JPEG/PNG/WebP encodée, une couleur que si c'est un jeton ou `#rrggbb`.
 
-Le socle commun sépare **deux parts** de cet objet sans changer le JSON : les réglages
-communs (`theme`, `lang`, `fs`, `awake`, `vib`, `celeb`), lus et modifiés par
-`packages/core`, et les données de l'app (le reste), lues et modifiées par l'app. Les deux
-sont enregistrées ensemble dans la même clé, en une seule écriture.
+**Qui lit quoi :** l'enregistrement commun de `packages/core` possède l'objet entier. Il
+lit et écrit lui-même les 5 réglages communs (`theme`, `lang`, `fs`, `awake`, `vib`) ;
+l'app fournit seulement la fonction qui lit prudemment le reste (`roster`, `games`,
+`groups`, `activeId`, `n`, `recent`, `celeb`). Les deux parts sont écrites ensemble, en
+une seule écriture, dans la même clé. Conséquence : une app ne peut pas utiliser ces 5
+noms pour autre chose (noms réservés, écrits dans le code de core).
 
-### Règles de score (propres aux 5 Rois, inchangées)
+### Règles de jeu et de calcul (inchangées)
 
-*   11 manches. Manche `r` (0 à 10) : `r + 3` cartes en main ; atout = 3, 4, 5, 6, 7, 8,
-    9, 10, Valet, Dame, Roi.
-*   Valeur d'une carte restée en main : 3 à 10 = sa valeur, Valet 11, Dame 12, Roi 13,
-    atout de la manche 20, joker 50.
-*   Stock : 2 jeux, soit 10 exemplaires par valeur, 6 jokers.
-*   **Scores possibles** à la manche `r` : tous les totaux atteignables avec au plus
-    `r + 3` cartes, sans la valeur de l'atout comme carte ordinaire, avec atout 20 et
-    joker 50, en respectant le stock (calcul par programmation dynamique, mis en cache
-    par manche). Un score impossible est refusé avec « le score possible le plus proche »
-    (le plus petit en cas d'égalité). Un score déjà enregistré et impossible n'est pas
-    bloqué tant qu'on ne le modifie pas.
-*   Une manche n'est valide que si **tous** les scores sont saisis **et** au moins un
-    joueur est à 0. Ordre des messages : score impossible, puis scores manquants, puis
-    personne à 0, puis « tout est bon ».
-*   Saisie d'une ligne : nombre tapé (3 chiffres, sans zéro en tête) **ou** cartes
-    ajoutées une à une, ou les deux additionnés (999 au plus) ; taper un nombre remplace
-    les cartes ; « 0 pt » met la ligne à 0 ; « ↶ Retour » retire la dernière carte ;
-    « Effacer » vide la ligne. Une carte ne peut pas être ajoutée au-delà de `r + 3`
-    cartes pour ce joueur, ni au-delà du stock total de cette valeur (tous joueurs).
-    Le détail des cartes est enregistré pour pouvoir corriger la manche plus tard.
+Les règles sont celles de `FONCTIONNALITES.md` §1 (calcul), §9 (saisie d'une manche) et
+§5–§8 (joueurs, groupes, partie), dont le code de référence est
+`src/logic/rules.ts`, `src/logic/sheet.ts`, `src/logic/game.ts` et
+`src/logic/actions.ts` au commit `9a105ff`. Les points qui décident d'une partie :
 
-### Règles communes aux compteurs (inchangées)
+*   11 manches ; manche `r` (0 à 10) : `r + 3` cartes, atout 3 → Roi.
+*   Valeurs : 3–10, Valet 11, Dame 12, Roi 13, atout 20, joker 50 ; stock de 10
+    exemplaires par valeur et 6 jokers.
+*   Un score n'est accepté que s'il est réellement possible avec les cartes de la manche
+    (sinon refus avec « le plus proche ») ; une manche n'est valide que si tous les
+    scores sont saisis et qu'au moins un joueur est à 0.
+*   Le plus petit total gagne ; ex æquo possibles ; le distributeur tourne à chaque manche.
 
-*   Total d'un joueur = somme de ses manches. **Le plus petit total gagne** (propriété du
-    jeu, configurable dans `<COMPTEURS>` : `lowWins: true` pour Les 5 Rois).
-*   Rang = 1 + nombre de joueurs strictement meilleurs (ex æquo possibles). Meneurs = tous
-    les joueurs au meilleur total. « X gagne » / « X & Y gagnent ».
-*   Distributeur de la manche `r` = joueur `r mod n` dans l'ordre de jeu.
-*   Partie terminée = toutes les manches jouées (11 ici, `rounds` configurable) ou arrêtée
-    avant (`ended`).
-*   Statistiques d'une partie : total, moyenne par manche (arrondie), pire manche,
-    sorties (manches à 0), plus gros score (joueur et manche, le premier rencontré à
-    égalité), joueur avec le plus de sorties (le premier du classement à égalité), écart
-    entre le 1er et le dernier ; courbes des points cumulés, échelle par paliers de 40.
-*   Statistiques d'un joueur (parties terminées avec au moins une manche) : parties,
-    % de victoires, points par partie, meilleur total, victoires, manches à 0, adversaire
-    le plus fréquent (le premier rencontré à égalité).
-*   Statistiques de groupe : uniquement les parties terminées jouées avec **exactement**
-    les membres encore existants du groupe ; tri victoires ▸ taux ▸ parties jouées.
-*   Joueurs : nom 16 caractères (obligatoire) ; modifier un joueur répercute nom, photo et
-    couleur dans toutes ses parties ; supprimer un joueur le retire des groupes, et un
-    groupe réduit à moins de 2 joueurs disparaît. Groupes : nom 24 caractères (« Groupe n »
-    par défaut), 2 joueurs au moins. Titre de partie : 40 caractères. Au-delà de 7 joueurs
-    (`maxPlayers`, configurable), avertissement sans blocage.
-*   Revanche : mêmes joueurs avec nom/photo/couleur à jour, même titre.
-*   Annuler la dernière manche (menu ⋯) : la partie redevient « en cours » ; toast de
-    7 secondes avec « Rétablir ».
+Ces règles sont protégées par les tests actuels (`rules.test.ts`, `sheet.test.ts`,
+`game.test.ts`, `actions.test.ts`), portés avec leurs valeurs attendues inchangées.
 
 ### Écrans
 
-Les écrans et leur contenu sont ceux de `FONCTIONNALITES.md`, sections 2 à 11, sans
-changement. Répartition dans les couches :
+Contenu de chaque écran : `FONCTIONNALITES.md` §2 à §11, sans changement. Répartition :
 
-| Écran / panneau | Couche | Notes |
-|---|---|---|
-| Accueil | app (assemble des blocs `<COMPTEURS>`) | En-tête propre au jeu (couronne, « Les 5 Rois », 5 symboles), liste « En cours » et liens communs |
-| Règles et cartes (écran + panneau 📖) | app | Entièrement propre au jeu |
-| Parties terminées | `<COMPTEURS>` | Paquets de 60, ligne de partie avec gagnant |
-| Joueurs et groupes, fiche groupe | `<COMPTEURS>` | |
-| Fiche joueur (panneau) : photo, recadrage, couleurs, stats | `<COMPTEURS>` | Le symbole de carte de l'avatar est fourni par l'app (`decor`) |
-| Nouvelle partie | `<COMPTEURS>` | |
-| Partie : en-tête, menu ⋯, onglets Classement / Tableau / Stats, boutons bas | `<COMPTEURS>` | L'app fournit le bandeau de manche (grande carte d'atout, pastilles) et le libellé des lignes du tableau (atout + n°) |
-| Saisie d'une manche | app (sur un panneau `core`) | Touches cartes, scores possibles : propre aux 5 Rois. Le contrat commun est « une saisie renvoie un tableau de scores et un détail facultatif » |
-| Célébration | `<COMPTEURS>` | Podium, couronne, animations ; l'app fournit les symboles de la pluie et leurs couleurs |
-| Réglages, Thème, Langue, Taille, À propos | `packages/core` | L'app peut ajouter des lignes (aucune pour Les 5 Rois) |
+| Écran / panneau | Où |
+|---|---|
+| Accueil, Règles et cartes (écran et panneau 📖) | app |
+| Partie : en-tête, menu ⋯, bandeau de manche, onglets Classement / Tableau / Stats, boutons bas | app (découpé en fichiers d'au plus ~250 lignes) |
+| Saisie d'une manche (touches cartes) | app |
+| Parties terminées, Joueurs et groupes, fiche groupe, Nouvelle partie | `scoring/` |
+| Fiche joueur (photo, recadrage, couleurs, stats), panneau groupe | `scoring/` |
+| Célébration de victoire | `scoring/` |
+| Réglages (Thème, Langue, Taille, Confort, À propos) | `packages/core` ; la ligne « Animation de victoire » est ajoutée par l'app |
 
-L'écran de partie est découpé en fichiers d'au plus ~250 lignes : en-tête et menu,
-onglet Classement, onglet Tableau, onglet Stats (graphique), boutons bas.
+L'écran de partie reste dans l'app : son bandeau de manche, son tableau (atout de chaque
+ligne) et sa saisie par cartes sont propres aux 5 Rois. Il utilise les calculs de
+`scoring/` (totaux, classement, statistiques). Si un deuxième compteur a besoin d'un écran
+de partie, c'est à ce moment qu'on extraira la partie commune.
 
 ### Socle visuel commun (`packages/core`)
 
-**Thème.** Un `ThemeProvider` calcule la palette à partir du réglage (`system` / `light`
-/ `dark`) et de la palette de l'app. La palette commune reprend les valeurs actuelles des
-5 Rois (décision D3) :
+**Thème.** Un fournisseur de thème calcule la palette à partir du réglage (système /
+clair / sombre). Les couleurs de base (fond, surfaces, texte, texte secondaire, traits,
+vert « bon », rouge « mauvais ») sont celles de la TEST n°13 (`src/ui/theme.ts`,
+`LIGHT` et `DARK`). Chaque app fournit son accent (clair et sombre) et ses couleurs
+propres (pour Les 5 Rois : les 5 couleurs de cartes et 5 couleurs supplémentaires).
+`core/theme.ts`, jamais utilisé, est supprimé.
 
-| Rôle | Clair | Sombre |
-|---|---|---|
-| `bg` (fond) | `#ECEDF4` | `#11101C` |
-| `surface` (cartes) | `#FFFFFF` | `#1B192D` |
-| `surface2` (zones secondaires) | `#E2E4EE` | `#262340` |
-| `fg` (texte) | `#16162B` | `#F2EFFA` |
-| `muted` (texte secondaire) | `#585B76` | `#A09CBD` |
-| `line` (traits) | `#D2D5E3` | `#34304F` |
-| `good` / `bad` | `#13806B` / `#C0392F` | `#46C9A8` / `#FF7A70` |
+**Typographie.** Fredoka (titres) et DM Sans (texte), chargées par le socle ; tailles
+multipliées par le réglage « Taille du texte » ; zoom du téléphone limité à ×1,4 ;
+chiffres à chasse fixe pour les scores. Valeurs : celles de la TEST n°13.
 
-Chaque app fournit : `accent`, `onAccent`, `accentInk` (accent lisible sur fond) en
-clair et sombre, et un dictionnaire de **couleurs nommées** propres à l'app (pour Les
-5 Rois : les 5 couleurs de cartes et 5 couleurs supplémentaires, valeurs actuelles).
-Utilitaires : `mix(a, %, b)`, `alpha(c, a)`, `readable(c)` (texte noir ou blanc lisible).
+**Composants communs.** Ceux de `src/ui/kit.tsx`, `form.tsx` et `layout.tsx`, mêmes
+rendus et mêmes libellés pour le lecteur d'écran : texte, bouton (plein, discret, petit,
+danger, désactivé), bouton rond à symbole, bouton de suppression en 2 temps (nouveau
+composant, qui remplace 3 copies du même comportement), carte, étiquette, titre de
+section, barre de titre avec ←, lignes de liste, onglets, grille de chiffres, notes,
+champ de saisie, puce, curseur, sélecteur de couleur libre, écran défilant avec barre
+d'actions en bas, panneau qui monte du bas, message temporaire (toast). L'avatar et la
+couronne ne sont **pas** dans core (propres aux compteurs et au jeu).
 
-**Typographie.** Fredoka (titres : 500, 600, 700) et DM Sans (texte : 400, 500, 700),
-chargées une graisse par import comme aujourd'hui. Toutes les tailles sont multipliées
-par le réglage « Taille du texte » (×0,8, ×0,9, ×1, ×1,12, ×1,25), et le zoom du
-téléphone est limité à ×1,4. Chiffres à chasse fixe pour les scores.
+**Interactions communes.** Bouton retour d'Android : ferme le panneau ouvert, sinon va à
+l'écran parent, sinon quitte l'app. Vibration légère si le réglage est actif. Écran
+maintenu allumé pendant une partie si le réglage est actif. Animations coupées si le
+téléphone demande moins d'animations. Tous les boutons ont un libellé traduit.
 
-**Mesures.** Colonne de 480 px au plus, centrée, marges de 16 px. Rayons : 10 (petits
-boutons), 12, 16 (boutons), 18 (cartes). Bouton principal : 54 px de haut (42 en petit),
-zone de toucher d'au moins 44 px partout.
+**Traductions.** Un moteur commun (texte, pluriels des 8 langues, date courte) et deux
+dictionnaires : textes communs dans `packages/core`, textes du jeu et des compteurs dans
+l'app. Les textes actuels sont **déplacés, pas réécrits** : un test compare, pour chaque
+langue et chaque clé, l'ancien texte (copie figée de `strings.json` et `extra.json`) et
+le nouveau. Seul ajout : l'écran « À propos » de core, aujourd'hui en français
+seulement, reçoit ses phrases dans les 8 langues (il doit suivre la langue choisie). Sa
+phrase sur la vérification des mises à jour, qui disparaîtra avec Google Play, est
+laissée telle quelle en français.
 
-**Composants communs** (repris des composants actuels, renommés en français clair dans
-les commentaires, mêmes rendus) :
+**Navigation.** Selon D2. Option A : la navigation de `src/state/Nav.tsx` déplacée dans
+core et rendue générique (liste des écrans et table des parents fournies par l'app) ;
+l'état gardé entre les écrans (sélection de « Nouvelle partie », onglet de la partie,
+nombre de parties affichées) reste dans l'app.
 
-| Composant | Rôle |
-|---|---|
-| `Txt` | Texte avec police, taille mise à l'échelle, couleur |
-| `Btn` | Bouton plein, discret (`ghost`), petit (`sm`), danger, désactivé, largeur partagée (`flex`) |
-| `IconBtn` | Bouton rond à symbole (←, ⚙, ⋯, 📖) |
-| `ConfirmBtn` | Bouton de suppression en 2 temps (« Supprimer » → « Confirmer la suppression ») |
-| `Card`, `Tag`, `SecHead`, `Lead`, `Note`, `Empty` | Blocs de mise en page et de texte |
-| `TopBar` | Barre de titre avec ← et action à droite |
-| `ListRow`, `NavRow` | Lignes de liste touchables (avec ✓ pour les choix) |
-| `Seg` | Onglets segmentés |
-| `StatGrid` | Grille de chiffres clés |
-| `Field`, `Label`, `Chip`, `Slider` | Formulaires |
-| `HueSlider`, `SVSquare` | Sélecteur de couleur libre |
-| `Screen` | Écran défilant + barre d'actions en bas (`cta`) |
-| `Panel` | Panneau qui monte du bas, fermé par le bouton retour |
-| `Toast` | Message de 7 s avec une action facultative |
-| `TestBanner`, `UpdateBanner`, `AboutScreen` | Existants, adaptés au nouveau thème et traduits |
+**Enregistrement.** Construit sur `core/storage.ts` (`loadJSON` / `saveJSON`, déjà là) :
+chargement une fois au démarrage (écran de la couleur du fond en attendant),
+modifications sous forme de fonctions pures, écritures dans l'ordre (la dernière gagne),
+« Mémoire pleine » affiché une seule fois si une écriture échoue. Comportement de
+`src/state/AppState.tsx` aujourd'hui.
 
-**Interactions communes.** Bouton retour d'Android = panneau ouvert fermé, sinon écran
-parent, sinon sortie de l'app. Vibration légère (12 ms) à chaque touche de saisie et
-35 ms à la validation, si le réglage est actif. Écran maintenu allumé sur l'écran de
-partie si le réglage est actif. Animations coupées si le téléphone demande de réduire
-les animations. Tous les boutons ont un libellé pour le lecteur d'écran, traduit.
+**Mise à jour GitHub.** `update.ts` et `UpdateBanner.tsx` ne sont pas modifiés.
+`UpdateBanner` reste monté **par l'app** sur l'écran d'accueil, comme aujourd'hui, avec
+son ancien paramètre `theme`. L'étape 4 le supprimera en enlevant une ligne de l'app et
+les deux fichiers.
 
-**Traductions.** Un moteur commun (`t`, `tn` avec les règles de pluriel des 8 langues,
-date courte) et deux dictionnaires fusionnés : textes communs (retour, annuler,
-enregistrer, réglages, thème, langue, taille, confort, À propos…) dans `packages/core`,
-textes du jeu dans l'app. Les textes actuels sont **déplacés, pas réécrits** : un script
-de vérification compare, pour chaque langue et chaque clé, l'ancien et le nouveau texte.
-L'écran « À propos » est traduit dans les 8 langues (il est aujourd'hui en français
-seulement ; les traductions des 6 nouvelles phrases sont ajoutées, c'est le seul texte
-nouveau).
+### Variantes TEST et PROD
 
-**Navigation.** Selon D2. Pour l'option A : `createNav(table des parents)` dans
-`packages/core` fournit `go(écran, paramètres)`, `back()`, l'écran courant et branche le
-bouton retour d'Android ; l'état d'interface gardé entre écrans (sélection de
-« Nouvelle partie », onglet de la partie, nombre de parties affichées) reste dans l'app.
-
-**Enregistrement.** `createStore({ key, normalize, empty })` dans `packages/core` :
-charge une fois au démarrage (écran de la couleur de fond en attendant), applique des
-modifications sous forme de fonctions pures, enregistre chaque modification dans
-l'ordre (la dernière gagne), affiche une seule fois « Mémoire pleine » si l'écriture
-échoue. Comportement identique à `AppState.tsx`.
-
-### Variantes TEST et PROD, mise à jour
-
-`app.config.ts` garde exactement les identifiants, noms, icônes, permissions
-(`REQUEST_INSTALL_PACKAGES`, `VIBRATE`), permission micro bloquée et architectures ARM
-actuels. La mise à jour par GitHub reste active jusqu'à l'étape 4 (retrait préparé
-séparément).
+`app.config.ts` ne change pas : identifiants, noms, icônes, permissions
+(`REQUEST_INSTALL_PACKAGES`, `VIBRATE`), micro bloqué, architectures ARM.
 
 ## Alternatives envisagées
 
 ### Alternative A : retoucher le code actuel au lieu de le reconstruire
 
-*   **Avantages :** moins de risque de régression ; chaque modification est petite.
+*   **Avantages :** moins de risque de régression.
 *   **Inconvénients :** garde les noms et la structure hérités du HTML ; le découpage en
-    couches demanderait de toute façon de toucher presque chaque fichier.
+    couches demande de toute façon de toucher presque chaque fichier.
 *   **Raison du rejet :** rejeté par le propriétaire (demande explicite d'une
-    reconstruction complète propre). Le risque est compensé par le portage des tests et la
-    vérification de parité écran par écran.
+    reconstruction complète). Le risque est réduit par la livraison en tranches (G6), le
+    portage des tests et la comparaison écran par écran.
 
-### Alternative B : changer aussi l'apparence pendant la reconstruction
+### Alternative B : tout reconstruire d'un bloc, puis supprimer l'ancien code
 
-*   **Avantages :** un seul passage sur tous les écrans.
-*   **Inconvénients :** impossible de distinguer une régression d'un changement voulu
-    quand on compare avec la TEST n°13 ; la famille voit un changement en même temps que
-    le passage à Google Play.
+*   **Avantages :** pas de période où ancien et nouveau code cohabitent.
+*   **Inconvénients :** l'app ne remarche qu'à la toute fin ; une régression ne peut pas
+    être rattachée à une étape.
+*   **Raison du rejet :** rejeté par l'auteur après la revue (étape 5) : remplacement par
+    tranches, chacune laissant une app qui marche (G6).
+
+### Alternative C : changer aussi l'apparence
+
 *   **Raison du rejet :** rejeté par l'auteur : la parité visuelle est le moyen principal
-    de vérifier la reconstruction.
+    de vérifier la reconstruction ; la famille verrait un changement en même temps que le
+    passage à Google Play.
 
-### Alternative C : nouveau format de données (version 2) avec migration
+### Alternative D : nouveau format de données avec migration, ou nouveaux noms internes des couleurs
 
-*   **Avantages :** noms de champs plus clairs (`players` au lieu de `roster`, couleurs
-    sans syntaxe CSS).
-*   **Inconvénients :** une migration à écrire et à tester, un risque de perte de données
-    sur les téléphones de la famille, aucun bénéfice visible.
-*   **Raison du rejet :** rejeté par l'auteur ; le propriétaire a demandé « les mêmes
-    données ». Les noms internes peuvent être plus clairs, la conversion se fait à la
-    lecture et à l'écriture.
+*   **Raison du rejet :** rejeté par l'auteur et demandé par le propriétaire (« mêmes
+    données ») : une migration ou une conversion à chaque lecture est un risque de perte
+    de données sans bénéfice visible.
 
-### Alternative D : bibliothèque de composants existante (React Native Paper, Tamagui…)
+### Alternative E : bibliothèque de composants (React Native Paper, Tamagui…)
 
-*   **Avantages :** composants déjà testés, thèmes intégrés.
-*   **Inconvénients :** dépendance lourde, style Material très différent de l'identité
-    actuelle, à reconfigurer composant par composant pour retrouver le rendu de la TEST
-    n°13 ; mises à jour à suivre à chaque SDK Expo.
-*   **Raison du rejet :** rejeté par l'auteur : les 20 composants nécessaires existent
-    déjà et sont simples.
+*   **Raison du rejet :** rejeté par l'auteur : style très différent à reconfigurer
+    composant par composant, dépendance lourde à suivre à chaque SDK Expo ; les
+    composants nécessaires existent déjà et sont simples.
 
 --------------------------------------------------------------------------------
 
 ## Exigences non fonctionnelles
 
 *   **Données et vie privée :** aucune donnée ne quitte le téléphone ; le seul accès
-    réseau reste la vérification de mise à jour GitHub (supprimée à l'étape 4). Les
-    photos restent des images de 160 px encodées dans les données. Contrôle d'entrée des
-    photos et couleurs conservé (sécurité : une valeur enregistrée ne peut pas devenir une
-    adresse ou du code).
-*   **Performance :** démarrage sans écran blanc visible au-delà du chargement actuel ;
-    calcul des scores possibles mis en cache par manche (≤ 11 calculs par session) ;
-    listes longues (historique) affichées par paquets de 60 comme aujourd'hui.
-*   **Taille de l'APK :** pas plus de 5 % au-dessus de la TEST n°13 (≈ 36 Mo), mesuré
-    sur le build TEST. Les dépendances ajoutées pour D2 (options B ou C) comptent ici.
-*   **Déploiement et retour arrière :** livraison par une PR vers `develop`, puis build
-    TEST normal. En cas de problème après fusion, retour arrière par `git revert` du
-    commit de fusion sur `develop` : le build TEST suivant reprend l'ancienne app, et les
-    données restent lisibles puisque leur format n'a pas changé.
+    réseau reste la vérification de mise à jour GitHub, inchangée (supprimée à
+    l'étape 4). Contrôle des photos et couleurs relues conservé.
+*   **Taille des données :** un jeu de test « grande famille » (500 parties terminées,
+    8 joueurs dont 8 avec photo de 160 px) mesure la taille du JSON et le temps de
+    lecture et d'écriture ; les valeurs sont notées dans le test, pour savoir à quelle
+    distance on est de la limite d'AsyncStorage sur Android. Aucun changement de
+    comportement dans cette reconstruction.
+*   **Performance :** pas de démarrage plus lent que la TEST n°13 ; scores possibles
+    calculés une fois par manche ; historique affiché par paquets de 60.
+*   **Taille de l'APK :** à ±5 % de la TEST n°13 (≈ 36 Mo).
+*   **Déploiement et retour arrière :** une PR vers `develop` (un commit par tranche, donc
+    chaque tranche annulable seule), puis build TEST normal après la fusion. En cas de
+    problème, `git revert` sur `develop` : le build TEST suivant reprend l'ancienne app,
+    et les données restent lisibles puisque leur format n'a pas changé.
 
 --------------------------------------------------------------------------------
 
 ### Ressources
 
-*   [`CLAUDE.md`](../../CLAUDE.md) : règles de la collection (sections 2 à 4, 8).
-*   [`apps/game/the-five-crowns/FONCTIONNALITES.md`](../../apps/game/the-five-crowns/FONCTIONNALITES.md) : inventaire de parité.
+*   [`CLAUDE.md`](../../CLAUDE.md) : règles de la collection (sections 2 à 5, 8).
+*   [`FONCTIONNALITES.md`](../../apps/game/the-five-crowns/FONCTIONNALITES.md) : parité.
 *   Code de la TEST n°13 : commit `9a105ff`.
 
 ### Améliorations futures
 
-*   Écran de comparaison de versions intégré au tableau de bord (hors app).
-*   Sauvegarde / restauration des données vers un fichier (demande éventuelle de la
-    famille si un téléphone change).
-*   Thème « contraste élevé » commun à toutes les apps.
+*   **Photos en double et enregistrement d'un bloc :** chaque partie garde une copie de
+    la photo de ses joueurs, et tout l'objet est réécrit à chaque action. Si le test de
+    taille montre qu'on approche de la limite, ranger les photos à part (une clé par
+    joueur) ; cela demandera une migration, à concevoir à ce moment-là.
+*   **`packages/scoring`** quand un deuxième compteur arrive (déplacement de `src/scoring/`).
+*   Sauvegarde / restauration des données vers un fichier (changement de téléphone).
 
 --------------------------------------------------------------------------------
 
 ## Plan d'implémentation détaillé (Detailed Implementation Plan)
 
-`<COMPTEURS>` désigne `packages/scoring/src` (D1 option B), ou
-`apps/game/the-five-crowns/src/scoring` (option A). En option C, les fichiers
-`logic/*` de `<COMPTEURS>` vont dans `packages/scoring/src` et les fichiers `ui/*` et
-`screens/*` dans l'app. Aucun code n'est écrit dans ce document.
+Écrit pour les recommandations D1 = A, D2 = A, D3 = polices communes, D4 = oui. Si le
+propriétaire choisit autrement, ce plan est mis à jour avant de coder. Aucun code n'est
+écrit dans ce document ; « repris de » signifie que le comportement et les valeurs du
+fichier cité (commit `9a105ff`) sont conservés, le code étant réécrit proprement.
 
-Ordre de travail : 1) `packages/core`, 2) `<COMPTEURS>`, 3) l'app, 4) suppression de
-l'ancien code de l'app, 5) vérifications. Un commit par bloc.
+Chaque tranche = un commit ; après chaque tranche l'app démarre et `npm run check` passe
+(G6). Dans les tranches 1 à 3, les écrans actuels utilisent progressivement le nouveau
+socle ; l'ancien code est supprimé au fur et à mesure.
 
-### Fichiers à créer ou modifier
+### Tranche 1 — Thème, traductions et enregistrement dans `packages/core`
 
-#### 1. `packages/core/src/theme/palette.ts` (Créer, remplace `packages/core/src/theme.ts`)
+#### 1. `packages/core/src/theme/palette.ts` (Créer) et `packages/core/src/theme.ts` (Supprimer)
 
-*   **Type / portée :** module TypeScript.
-*   **Changements :** types `Mode = 'system' | 'light' | 'dark'`, `BasePalette` (rôles du
-    tableau « Thème »), `AppColors = { light: {accent, onAccent, accentInk, named:
-    Record<string,string>}, dark: {...} }`, `Palette = BasePalette & AppColors[mode] &
-    { dark: boolean }`. Constantes `BASE_LIGHT`, `BASE_DARK` (valeurs actuelles).
-    `makePalette(dark, app)`. `FONT_SCALE` (valeurs actuelles des 5 Rois), `radius`,
-    `space`.
+*   **Rôle :** types et valeurs de la palette commune (couleurs de base clair / sombre de
+    `src/ui/theme.ts`), type de ce que fournit l'app (accent clair/sombre + couleurs
+    nommées), échelles de taille du texte (`FONT_SCALE` de `src/ui/theme.ts`), rayons et
+    espacements.
 
 #### 2. `packages/core/src/theme/color.ts` (Créer)
 
-*   **Changements :** `mix`, `alpha`, `readable`, `isHex`, `hex2hsv`, `hsv2hex`,
-    `pushRecent` (déplacés depuis `logic/colors.ts` et `ui/theme.ts`, même calcul).
+*   **Rôle :** mélange de deux couleurs, transparence, couleur de texte lisible sur un
+    fond, conversions teinte/saturation/luminosité, liste des couleurs récentes (repris de
+    `src/logic/colors.ts` et `src/ui/theme.ts`).
 
 #### 3. `packages/core/src/theme/fonts.ts` (Créer)
 
-*   **Changements :** table `FONTS` (6 graisses) et objet `FONT_ASSETS` à passer à
-    `useFonts` ; dépendances `@expo-google-fonts/*` déplacées dans
-    `packages/core/package.json` (D3).
+*   **Rôle :** noms des 6 graisses et liste à charger au démarrage. Les paquets
+    `@expo-google-fonts/fredoka` et `@expo-google-fonts/dm-sans` passent des dépendances
+    de l'app à celles de core (déclarées dans `packages/core/package.json`).
 
 #### 4. `packages/core/src/theme/ThemeProvider.tsx` (Créer)
 
-*   **Changements :** contexte `{ pal, scale, mode }` ; `useTheme()` ; calcule `dark` à
-    partir du réglage et de `useColorScheme()` ; met la couleur de fond de la fenêtre
-    Android (`expo-system-ui`) et la barre d'état.
+*   **Rôle :** fournit `{ palette, échelle du texte, sombre ou non }` aux composants ;
+    suit le thème du téléphone en mode « Système » ; règle la couleur de fond de la
+    fenêtre Android et de la barre d'état (repris de `src/App.tsx`).
 
-#### 5. `packages/core/src/i18n/engine.ts` et `packages/core/src/i18n/core-strings.json` (Créer)
+#### 5. `packages/core/src/i18n/engine.ts`, `packages/core/src/i18n/I18nProvider.tsx`, `packages/core/src/i18n/core-strings.json` (Créer)
 
-*   **Changements :** `Lang`, `LANGS`, `LOCALE`, `detectLang`, `pluralSuffix`,
-    `makeTranslator(lang, ...dictionnaires)` → `{ t, tn, fmtDate, lang }` (même
-    comportement que `i18n/index.ts`). `core-strings.json` : clés communes déplacées
-    depuis `strings.json` (`back`, `cancel`, `save`, `close`, `ok`, `validate`,
-    `confirmdel`, `set.*`, `theme.*`, `size.*`, `set.about`, `save.full`) + clés `about.*`
-    nouvelles (8 langues). `I18nProvider` et `useT()`.
+*   **Rôle :** moteur de traduction repris de `src/i18n/index.ts` (langues, détection de
+    la langue du téléphone, pluriels, date courte), capable de fusionner plusieurs
+    dictionnaires. `core-strings.json` reçoit les clés communes déplacées de
+    `strings.json` : `back`, `cancel`, `save`, `close`, `ok`, `validate`, `confirmdel`,
+    `set.title`, `set.theme`, `set.lang`, `set.size`, `set.comfort`, `set.awake`,
+    `set.awake.hint`, `set.vib`, `set.vib.hint`, `set.unsupported`, `set.about`,
+    `theme.*`, `size.*`, `save.full`, plus les nouvelles clés `about.*` (8 langues).
 
-#### 6. `packages/core/src/store/createStore.tsx` (Créer)
+#### 6. `packages/core/src/store/createStore.tsx` et `packages/core/src/store/settings.ts` (Créer)
 
-*   **Changements :** `createStore<S>({ key, empty, normalize })` →
-    `{ StoreProvider, useStore, loadInitial }`. `useStore()` renvoie
-    `{ s, update(f), get() }`. Écritures en file, avertissement « Mémoire pleine » une
-    fois (via `Toast`). Remplace `state/AppState.tsx` (partie données).
+*   **Rôle :** `settings.ts` : type et lecture prudente des 5 réglages communs (mêmes
+    défauts que `src/logic/persist.ts` : `system`, langue absente, `normal`, `false`,
+    `true`). `createStore` : reçoit la clé, l'état vide de l'app et la fonction de
+    lecture prudente de l'app ; charge avec `loadJSON`, enregistre avec `saveJSON`, en
+    file d'attente ; fournit l'état, une fonction de modification et l'état le plus
+    récent (pour « Annuler » / « Rétablir »). Repris de `src/state/AppState.tsx`.
 
-#### 7. `packages/core/src/settings/types.ts`, `packages/core/src/settings/SettingsProvider.tsx` (Créer)
+#### 7. `packages/core/src/storage.ts` (Modifier)
 
-*   **Changements :** `CommonSettings = { theme, lang?, fs, awake, vib, celeb }`, lecture
-    prudente `normalizeSettings(raw)` (mêmes défauts que `persist.ts`). Le provider reçoit
-    `settings` et `setSettings` de l'app (qui les enregistre dans son objet unique) et
-    fournit thème, traductions et `buzz()`.
+*   **Rôle :** inchangé sauf si `createStore` a besoin de distinguer « rien
+    d'enregistré » d'une erreur de lecture (dans ce cas, ajout d'une fonction, les deux
+    existantes restent).
 
-#### 8. `packages/core/src/settings/SettingsScreens.tsx` (Créer)
+#### 8. App : `src/App.tsx`, `src/state/AppState.tsx`, `src/ui/theme.ts`, `src/i18n/index.ts`, `src/i18n/strings.json`, `src/i18n/extra.json` (Modifier, puis supprimer les remplacés)
 
-*   **Changements :** `SettingsScreen` (Thème, Langue, Taille, Confort : écran allumé,
-    vibrations, animation de victoire — chaque ligne de confort peut être masquée par
-    l'app —, À propos), `ChoiceScreen`, `ThemeScreen`, `LangScreen`, `SizeScreen`.
-    Mêmes rendus que `screens/Settings.tsx`.
+*   **Rôle :** l'app utilise le thème, les traductions et l'enregistrement de core ;
+    `src/i18n/game-strings.json` (Créer) garde toutes les clés non déplacées.
+    `src/scoring/persist.ts` (Créer, repris de `src/logic/persist.ts` sans les
+    réglages communs) fournit la lecture prudente des données.
 
-#### 9. `packages/core/src/ui/*.tsx` (Créer) : `Txt.tsx`, `Btn.tsx`, `IconBtn.tsx`, `ConfirmBtn.tsx`, `Card.tsx`, `Tag.tsx`, `TopBar.tsx`, `rows.tsx` (`ListRow`, `NavRow`), `Seg.tsx`, `StatGrid.tsx`, `text.tsx` (`SecHead`, `Lead`, `Note`, `Empty`), `form.tsx` (`Field`, `Label`, `Chip`, `Slider`), `ColorPicker.tsx` (`HueSlider`, `SVSquare`), `Screen.tsx` (`Screen`, `Cta`), `Panel.tsx`, `Toast.tsx` (`ToastProvider`, `useToast`, `ToastHost`)
+### Tranche 2 — Composants, navigation et réglages dans `packages/core`
 
-*   **Changements :** composants du tableau « Composants communs », mêmes styles et mêmes
-    libellés d'accessibilité que `ui/kit.tsx`, `ui/form.tsx`, `ui/layout.tsx`. Ils lisent
-    le thème par `useTheme()`, jamais par un contexte d'app. `Chip` reçoit un élément
-    `lead` (avatar) au lieu d'un `Player`.
+#### 9. `packages/core/src/ui/` (Créer) : `Txt.tsx`, `Btn.tsx`, `IconBtn.tsx`, `ConfirmBtn.tsx`, `Card.tsx`, `Tag.tsx`, `TopBar.tsx`, `rows.tsx`, `Seg.tsx`, `StatGrid.tsx`, `text.tsx`, `form.tsx`, `ColorPicker.tsx`, `Screen.tsx`, `Panel.tsx`, `Toast.tsx`
 
-#### 10. `packages/core/src/nav/createNav.tsx` (Créer, si D2 = option A)
+*   **Rôle :** composants listés en « Composants communs », repris de `src/ui/kit.tsx`,
+    `form.tsx` et `layout.tsx` (mêmes styles, mêmes libellés). Ils lisent le thème du
+    fournisseur de core. La puce (`Chip`) reçoit un élément à afficher devant le nom au
+    lieu d'un joueur. Le panneau s'inscrit auprès de la navigation pour que le bouton
+    retour le ferme en premier.
 
-*   **Changements :** `createNav<V extends string, P>(parents: Record<V, V | null>,
-    initial)` → `{ NavProvider, useNav }` avec `view`, `params`, `go`, `back`, et bouton
-    retour Android (fermeture du panneau ouvert d'abord, via un registre tenu par
-    `Panel`). Si D2 = B ou C : à la place, un fichier `packages/core/src/nav/stack.tsx`
-    qui configure la pile avec le thème commun.
+#### 10. `packages/core/src/nav/createNav.tsx` (Créer)
 
-#### 11. `packages/core/src/device.ts` (Créer)
+*   **Rôle :** navigation reprise de `src/state/Nav.tsx` et du bouton retour de
+    `src/App.tsx`, générique : l'app donne la liste de ses écrans, leur parent et
+    l'écran de départ ; core fournit l'écran courant, `aller à`, `retour`.
 
-*   **Changements :** `useKeepAwake(actif)`, `buzz(motif)`, `useReduceMotion()`.
+#### 11. `packages/core/src/settings/SettingsScreens.tsx` (Créer)
 
-#### 12. `packages/core/src/AppShell.tsx` (Créer)
+*   **Rôle :** écrans Réglages, Thème, Langue, Taille, repris de
+    `src/screens/Settings.tsx`. L'app peut ajouter des lignes à « Confort » (Les 5 Rois
+    ajoute « Animation de victoire »).
 
-*   **Changements :** composant racine commun : `SafeAreaProvider`, chargement des
-    polices et des données (fond uni en attendant), `ThemeProvider`, `I18nProvider`,
-    `ToastProvider`, `TestBanner`, `UpdateBanner` (sur l'écran d'accueil seulement, monté
-    une fois), `ToastHost`. Paramètres : `store`, `appColors`, `strings`, `home`
-    (identifiant de l'écran d'accueil), `children` (le routeur de l'app).
+#### 12. `packages/core/src/device.ts` (Créer)
 
-#### 13. `packages/core/src/AboutScreen.tsx`, `TestBanner.tsx`, `UpdateBanner.tsx` (Modifier)
+*   **Rôle :** vibration si le réglage est actif, écran maintenu allumé, détection de
+    « moins d'animations » (repris de `src/state/AppState.tsx`, `src/App.tsx`,
+    `src/screens/Victory.tsx`).
 
-*   **Changements :** lisent `useTheme()` et `useT()` au lieu d'un `theme` passé en
-    paramètre ; textes traduits (`about.*`, `update.*`). Le fonctionnement de la mise à
-    jour (`update.ts`) ne change pas.
+#### 13. `packages/core/src/AppShell.tsx` (Créer)
 
-#### 14. `packages/core/src/index.ts`, `packages/core/package.json` (Modifier)
+*   **Rôle :** racine commune : zones sûres de l'écran, chargement des polices et des
+    données (fond uni en attendant), thème, traductions, messages temporaires, bandeau
+    TEST. Les écrans de l'app sont passés en enfants ; l'app y place elle-même
+    `UpdateBanner` sur l'accueil.
 
-*   **Changements :** exporter les nouveaux modules ; ajouter en `peerDependencies`
-    `react-native-svg`, `react-native-safe-area-context`, `expo-font`, `expo-keep-awake`,
-    `expo-localization`, `expo-status-bar`, `expo-system-ui`, polices.
+#### 14. `packages/core/src/AboutScreen.tsx`, `packages/core/src/TestBanner.tsx` (Modifier)
 
-#### 15. `packages/core/src/theme.ts` (Supprimer)
+*   **Rôle :** lisent le thème et la langue du socle ; « À propos » traduit (sauf la
+    phrase sur les mises à jour, voir « Traductions »). `update.ts`, `UpdateBanner.tsx`,
+    `variant.ts`, `version.ts` : **non modifiés**.
 
-*   **Changements :** remplacé par `theme/palette.ts` ; personne ne l'importait.
+#### 15. `packages/core/src/index.ts`, `packages/core/package.json` (Modifier)
 
-#### 16. `<COMPTEURS>/logic/types.ts` (Créer)
+*   **Rôle :** exporter les nouveaux modules ; déclarer les dépendances nouvellement
+    utilisées par core (`react-native-svg`, `react-native-safe-area-context`,
+    `expo-font`, `expo-keep-awake`, `expo-localization`, `expo-status-bar`,
+    `expo-system-ui`, polices).
 
-*   **Changements :** `Player`, `Game`, `Group`, `ScoringData = { roster, games, groups,
-    activeId, n, recent }`, `GameRules = { rounds, lowWins, maxPlayers, dealer:
-    'rotate' }`.
+#### 16. App : `src/ui/kit.tsx`, `src/ui/form.tsx`, `src/ui/layout.tsx`, `src/state/Nav.tsx`, `src/screens/Settings.tsx` (Supprimer après bascule des écrans sur core)
 
-#### 17. `<COMPTEURS>/logic/game.ts`, `<COMPTEURS>/logic/stats.ts` (Créer)
+*   **Rôle :** les écrans actuels importent les composants de core ; `Avatar`,
+    `AvatarRow`, `Crown` et `SuitIcon` quittent `kit.tsx` vers leurs nouveaux fichiers
+    (points 18 et 22).
 
-*   **Changements :** `isDone`, `totals`, `ranks`, `leaders`, `standingOrder`,
-    `dealerIndex`, `bestScore` (game.ts) ; `gameStats`, `playerSummary`,
-    `frequentOpponent`, `groupGames`, `groupSummaries` (stats.ts). Même calcul que
-    `logic/game.ts`, paramétré par `GameRules` (`rounds`, `lowWins`).
+### Tranche 3 — Module `src/scoring/` de l'app
 
-#### 18. `<COMPTEURS>/logic/actions.ts` (Créer)
+#### 17. `src/scoring/types.ts`, `src/scoring/game.ts`, `src/scoring/stats.ts`, `src/scoring/actions.ts` (Créer)
 
-*   **Changements :** toutes les fonctions pures de `logic/actions.ts` (ajout rapide,
-    fiche joueur, suppression, groupes, démarrer, revanche, renommer, terminer,
-    supprimer, enregistrer une manche `saveRound(s, gameId, idx, scores, detail?)`,
-    annuler / rétablir). `saveRound` remplace `saveSheet` : la validation propre au jeu
-    est faite avant par l'app.
+*   **Rôle :** formes des données (recopiées de `src/logic/types.ts`), totaux,
+    classement, meneurs, distributeur, partie terminée (repris de `src/logic/game.ts`,
+    nombre de manches reçu en paramètre), statistiques de partie, de joueur et de groupe,
+    toutes les modifications des données (repris de `src/logic/actions.ts`).
+    L'enregistrement d'une manche reçoit des scores et un détail déjà validés par le jeu.
 
-#### 19. `<COMPTEURS>/logic/persist.ts` (Créer)
+#### 18. `src/scoring/Avatar.tsx` (Créer)
 
-*   **Changements :** `normalizeScoring(raw)` : partie données de `normalize` (joueurs,
-    parties, groupes, `activeId`, `n`, `recent`), mêmes contrôles (`okPhoto`, `okColor`,
-    11 manches max via `rules.rounds`).
+*   **Rôle :** avatar (initiale ou photo, couleur, petit symbole reçu en paramètre) et
+    rangée d'avatars, repris de `src/ui/kit.tsx`.
 
-#### 20. `<COMPTEURS>/ui/Avatar.tsx` (Créer)
+#### 19. `src/scoring/PlayerPanel.tsx`, `CropPanel.tsx`, `GroupPanel.tsx`, `panels.tsx` (Créer)
 
-*   **Changements :** `Avatar`, `AvatarRow`, `playerColor`. Le petit badge (symbole de
-    carte) est fourni par l'app via un contexte `ScoringDecor` (`badge(player)`,
-    `colorOf(token)`).
+*   **Rôle :** repris de `src/screens/panels.tsx`, un fichier par panneau ; suppression
+    en 2 temps avec le bouton commun.
 
-#### 21. `<COMPTEURS>/ui/ScoringProvider.tsx` (Créer)
+#### 20. `src/scoring/Players.tsx`, `GroupScreen.tsx`, `History.tsx`, `Setup.tsx`, `Victory.tsx` (Créer)
 
-*   **Changements :** contexte `{ rules, decor, strings }` passé par l'app ;
-    `decor` = `{ badge, rainGlyphs, rainColors, colorTokens, defaultColor(i) }`.
+*   **Rôle :** repris des écrans du même nom ; la célébration reçoit les symboles et
+    couleurs de sa pluie en paramètre.
 
-#### 22. `<COMPTEURS>/screens/PlayerPanel.tsx`, `CropPanel.tsx`, `GroupPanel.tsx`, `panels.tsx` (Créer)
+#### 21. `src/scoring/index.ts` (Créer) et `eslint.config.js` (Modifier)
 
-*   **Changements :** contenu de `screens/panels.tsx` découpé par panneau, même
-    comportement (photo : appareil frontal ou galerie, réduction à 900 px, recadrage carré
-    déplacer + zoom, 160 px JPEG ; couleurs ; stats ; suppression en 2 temps).
+*   **Rôle :** seule porte d'entrée du module ; règles `no-restricted-imports` décrites
+    en « Trois couches ».
 
-#### 23. `<COMPTEURS>/screens/Players.tsx`, `GroupScreen.tsx`, `History.tsx`, `Setup.tsx` (Créer)
+### Tranche 4 — Le jeu des 5 Rois
 
-*   **Changements :** écrans repris de `screens/Players.tsx`, `History.tsx`, `Setup.tsx`,
-    avec les composants de `packages/core`.
+#### 22. `src/game/rules.ts`, `src/game/entry.ts`, `src/game/colors.ts`, `src/game/Crown.tsx`, `src/game/SuitIcon.tsx` (Créer)
 
-#### 24. `<COMPTEURS>/screens/game/GameScreen.tsx`, `GameHeader.tsx`, `RankTab.tsx`, `TableTab.tsx`, `StatsTab.tsx`, `GameCta.tsx` (Créer)
+*   **Rôle :** règles et scores possibles (repris de `src/logic/rules.ts`), saisie par
+    cartes (repris de `src/logic/sheet.ts`), couleurs de cartes et couleurs
+    supplémentaires des joueurs (repris de `src/logic/colors.ts` et `src/ui/theme.ts`),
+    dessins de la couronne et des symboles.
 
-*   **Changements :** `screens/Game.tsx` découpé. Points d'extension fournis par l'app :
-    `RoundBanner` (bandeau de manche), `roundLabel(r)` (étiquette de ligne du tableau),
-    `ScoreEntry` (panneau de saisie).
+#### 23. `src/screens/Home.tsx`, `src/screens/Rules.tsx`, `src/screens/ScoreEntry.tsx` (Créer, remplacent les fichiers du même rôle)
 
-#### 25. `<COMPTEURS>/screens/Victory.tsx` (Créer)
+*   **Rôle :** accueil, Règles et cartes, saisie d'une manche (ex-`Sheet.tsx`, avec
+    « ← Corriger la manche n-1 » et le retour à la saisie en cours).
 
-*   **Changements :** repris de `screens/Victory.tsx` ; symboles et couleurs de la pluie
-    lus dans `decor`.
+#### 24. `src/screens/game/GameScreen.tsx`, `GameHeader.tsx`, `RoundBanner.tsx`, `RankTab.tsx`, `TableTab.tsx`, `StatsTab.tsx` (Créer, remplacent `src/screens/Game.tsx`)
 
-#### 26. `<COMPTEURS>/i18n/scoring-strings.json` (Créer)
+*   **Rôle :** écran de partie découpé, repris de `src/screens/Game.tsx`.
 
-*   **Changements :** clés communes aux compteurs déplacées depuis `strings.json`
-    (joueurs, groupes, parties, classement, stats, saisie générique, menu, toasts…).
+#### 25. `src/App.tsx`, `src/nav.ts`, `src/store.ts` (Créer / réécrire)
 
-#### 27. `<COMPTEURS>/index.ts` et, en option B ou C, `packages/scoring/package.json`, `packages/scoring/tsconfig.json` (Créer)
+*   **Rôle :** liste des écrans et parents (table `BACK` actuelle), enregistrement
+    (clé `the-five-crowns.state.v1`), racine `AppShell` + écrans + `UpdateBanner` sur
+    l'accueil.
 
-*   **Changements :** exports ; paquet `@studio-outlap/scoring` dépendant de
-    `@studio-outlap/core`.
+#### 26. Anciens fichiers restants (Supprimer)
 
-#### 28. `apps/game/the-five-crowns/src/game/rules.ts` (Créer, remplace `logic/rules.ts`)
+*   **Rôle :** `src/logic/*`, `src/screens/*` remplacés, `src/state/*`, `src/ui/*`,
+    `src/screens/common.ts`.
 
-*   **Changements :** `WILDS`, `ROUNDS`, `MAXP`, `WILD_PTS`, `JOKER_PTS`,
-    `cardsInRound`, `supply`, `cardValues`, `reach`, `nearest`, `okScore`, `faceLabel`,
-    `FIVE_CROWNS_RULES: GameRules` (11 manches, `lowWins`, 7 joueurs).
+#### 27. `app.config.ts`, `package.json`, `index.ts` de l'app (Modifier si nécessaire)
 
-#### 29. `apps/game/the-five-crowns/src/game/entry.ts` (Créer, remplace `logic/sheet.ts`)
+*   **Rôle :** aucun changement d'identité, de permission ni de version ; dépendances
+    mises à jour (polices passées à core).
 
-*   **Changements :** état et règles de la saisie (`newEntry`, `editEntry`, `addCard`,
-    `removeCard`, `clearRow`, `zeroRow`, `typeRow`, `chipCount`, `canAddCard`,
-    `badRows`, `entryStatus`, `canSave`, `rowSummary`, `toScores` → `{ scores,
-    detail }`). Même comportement que `sheet.ts`.
+### Tranche 5 — Tests, modèle et documentation
 
-#### 30. `apps/game/the-five-crowns/src/game/colors.ts` (Créer)
+#### 28. Tests de l'app (Déplacer / créer)
 
-*   **Changements :** `COLOR_TOKENS`, `SUIT_TOKENS`, `SUIT_GLYPHS`, couleurs claires et
-    sombres des 10 jetons (valeurs actuelles), conversion jeton enregistré ↔ nom interne.
+*   `test/rules.test.ts`, `test/entry.test.ts` (ex-`sheet.test.ts`), `test/game.test.ts`,
+    `test/actions.test.ts`, `test/persist.test.ts`, `test/i18n.test.ts`,
+    `test/app-config.test.ts` : portés vers les nouveaux fichiers, **mêmes valeurs
+    attendues** (ils sont portés dès la tranche où leur fichier change).
+*   `test/fixtures/state-test13.json` + `test/compat.test.ts` : un état complet écrit
+    par le code de la TEST n°13 est relu puis réécrit ; le JSON obtenu est identique.
+*   `test/fixtures/strings-test13.json` + `test/strings.test.ts` : l'union des
+    dictionnaires de core et de l'app est égale à l'ancien `strings.json` + `extra.json`,
+    plus les seules clés `about.*`.
+*   `test/size.test.ts` : jeu « grande famille », taille du JSON et temps de lecture et
+    d'écriture notés.
+*   `test/flow.test.tsx` (D4) : créer 3 joueurs, lancer une partie, saisir une manche,
+    vérifier le classement.
 
-#### 31. `apps/game/the-five-crowns/src/screens/Home.tsx`, `Rules.tsx`, `ScoreEntry.tsx`, `RoundBanner.tsx` (Créer, remplacent les fichiers du même rôle)
+#### 29. Tests de core (Créer)
 
-*   **Changements :** accueil (en-tête du jeu + blocs communs), Règles et cartes (écran
-    et panneau), saisie par cartes (ex-`Sheet.tsx`, y compris « ← Corriger la manche
-    n-1 » et le retour à la saisie en cours), bandeau de manche.
+*   `packages/core/test/color.test.ts`, `i18n.test.ts`, `store.test.ts` (ordre des
+    écritures, « Mémoire pleine » une seule fois, réglages lus et réécrits sans perte des
+    autres champs), `nav.test.ts` (table des parents, bouton retour).
 
-#### 32. `apps/game/the-five-crowns/src/ui/Crown.tsx`, `SuitIcon.tsx` (Créer)
+#### 30. `templates/app/` (Remplir)
 
-*   **Changements :** dessins SVG de la couronne aux 5 couleurs et des symboles.
+*   **Rôle :** `app.config.ts` (deux variantes, à adapter), `package.json`, `index.ts`,
+    `src/App.tsx` (`AppShell`, un écran d'accueil, Réglages, À propos), `README.md`
+    (comment copier et quoi changer), test de l'identité des deux variantes. Le modèle
+    est vérifié en le copiant dans un dossier temporaire et en lançant les tests et la
+    vérification de types.
 
-#### 33. `apps/game/the-five-crowns/src/i18n/game-strings.json` (Créer, remplace `strings.json` et `extra.json`)
+#### 31. Configuration du monorepo (Modifier)
 
-*   **Changements :** clés propres au jeu (`brand.*`, `app.tag`, `wn`, `rl.*`, `rc.*`,
-    `cards.*`, `chip.*`, `wild*`, `joker`, `msg.imp`, `round.*`…). Les trois
-    dictionnaires (core, compteurs, jeu) contiennent ensemble exactement les clés de
-    l'ancien `strings.json` + `extra.json`, avec les mêmes textes.
+*   **Rôle :** `package.json` racine (`devDependencies` :
+    `@testing-library/react-native` si D4 ; `typecheck` inclut le modèle) ;
+    `jest.config.js` (`collectCoverageFrom` inclut `.tsx`).
 
-#### 34. `apps/game/the-five-crowns/src/App.tsx`, `src/store.ts`, `src/nav.ts` (Créer, remplacent `App.tsx`, `state/*`)
+#### 32. `apps/game/the-five-crowns/FONCTIONNALITES.md`, `CLAUDE.md` (Modifier)
 
-*   **Changements :** `store.ts` : `createStore` avec la clé `the-five-crowns.state.v1`,
-    `normalize = normalizeSettings + normalizeScoring` ; `nav.ts` : table des écrans et
-    parents (identique à `BACK`) ; `App.tsx` : `AppShell` + `ScoringProvider` + routeur.
-
-#### 35. Anciens fichiers de l'app (Supprimer)
-
-*   **Changements :** `src/logic/*`, `src/screens/*`, `src/state/*`, `src/ui/*`,
-    `src/i18n/index.ts`, `src/i18n/strings.json`, `src/i18n/extra.json` après création
-    des remplaçants.
-
-#### 36. `apps/game/the-five-crowns/app.config.ts`, `package.json`, `index.ts` (Modifier si nécessaire)
-
-*   **Changements :** aucun changement d'identité, de permission ni de version.
-    Dépendances ajoutées / retirées selon D1–D2 (paquet `@studio-outlap/scoring`).
-
-#### 37. Tests (Créer / déplacer)
-
-*   `apps/game/the-five-crowns/test/rules.test.ts`, `entry.test.ts` (ex-`sheet.test.ts`),
-    `game.test.ts`, `actions.test.ts`, `persist.test.ts`, `i18n.test.ts`,
-    `app-config.test.ts` : portés vers les nouveaux modules, **mêmes valeurs attendues**.
-*   `apps/game/the-five-crowns/test/fixtures/state-test13.json` +
-    `compat.test.ts` : relit un état complet écrit par l'ancien code et vérifie que
-    relire puis réenregistrer donne exactement le même JSON.
-*   `apps/game/the-five-crowns/test/strings.test.ts` : l'union des 3 dictionnaires est
-    égale à l'ancien `strings.json` + `extra.json` (copie figée dans `fixtures/`), plus
-    les clés `about.*` / `update.*`.
-*   `packages/core/test/color.test.ts`, `i18n.test.ts`, `store.test.ts`,
-    `settings.test.ts`, `ui.test.tsx` (rendu de chaque composant, D4),
-    `layers.test.ts` (aucun import interdit entre couches).
-*   `<COMPTEURS>` : `test/flow.test.tsx` (D4) : créer 3 joueurs, lancer, saisir une
-    manche, voir le classement.
-
-#### 38. Configuration du monorepo (Modifier)
-
-*   **Changements :** `package.json` racine (`typecheck` inclut `packages/scoring` en
-    option B/C ; `devDependencies` `@testing-library/react-native` si D4) ;
-    `jest.config.js` (`testMatch` inchangé, `collectCoverageFrom` inclut `.tsx`).
-
-#### 39. `apps/game/the-five-crowns/FONCTIONNALITES.md` (Modifier)
-
-*   **Changements :** colonne de vérification de la reconstruction (case par
-    fonctionnalité, cochée après vérification sur capture ou sur téléphone).
+*   **Rôle :** case « vérifié après reconstruction » par fonctionnalité ; CLAUDE.md :
+    socle commun, règle d'imports, `src/scoring/` à déplacer au deuxième compteur
+    (mise à jour complète à l'étape 5 du projet).
 
 ### Plan de vérification
 
-*   **Compilation / build :** `npm run typecheck` ; build TEST par le workflow après
-    fusion (`./gradlew assembleRelease`), APK installé par le propriétaire.
-*   **Tests :** `npm test` ; les 7 fichiers de tests actuels passent avec leurs valeurs
-    attendues inchangées ; nouveaux tests du point 37.
-*   **Analyse statique :** `npm run lint`, `npm run format:check`, `npm run doctor`
-    (expo-doctor) ; `npm run check` doit passer.
-*   **Couverture :** la logique (`rules`, `entry`, `game`, `stats`, `actions`,
-    `persist`, `color`, `i18n`) reste au moins à la couverture actuelle.
-*   **Parité visuelle :** captures web (`STUDIO_PREVIEW_WEB=1`) de chaque écran, en
-    clair et en sombre, avant (commit `9a105ff`) et après, comparées côte à côte ; écarts
-    listés et corrigés ou justifiés.
+*   **Types et build :** `npm run typecheck` à chaque tranche ; build TEST par
+    `build-test.yml` après la fusion de la PR.
+*   **Tests :** `npm test` à chaque tranche ; les 7 fichiers de tests actuels passent
+    avec leurs valeurs attendues inchangées ; nouveaux tests des points 28 à 30.
+*   **Analyse :** `npm run lint` (dont la règle d'imports), `npm run format:check`,
+    `npm run doctor` ; `npm run check` doit passer à chaque commit.
+*   **Parité visuelle :** captures web (`STUDIO_PREVIEW_WEB=1`) de chaque écran en clair
+    et en sombre, avant (commit `9a105ff`) et après, comparées côte à côte ; écarts listés
+    puis corrigés ou justifiés.
 *   **Sur téléphone (propriétaire) :** CUJ 1 à 3 sur la TEST suivante, installée
-    par-dessus la TEST n°13 (données conservées). Comparaison avec la 1.0.2 : liste des
-    changements visibles et des risques de régression fournie avec la TEST.
+    par-dessus la TEST n°13. Liste des changements et des risques de régression par
+    rapport à la 1.0.2 fournie avec la TEST.
 
 --------------------------------------------------------------------------------
 
