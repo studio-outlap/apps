@@ -336,8 +336,14 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 ### Qualité et revue de code (gratuit)
 
 **Pendant que Claude Code écrit le code**
-- Plugin officiel `security-guidance` installé au niveau du projet
-  (`/plugin install security-guidance@claude-plugins-official`, portée « project »).
+- Plugin officiel `security-guidance` : **à installer** au niveau du projet
+  (`/plugin install security-guidance@claude-plugins-official`, portée « project ») ;
+  constaté le 09/12/2026 qu'il n'avait jamais été installé.
+- Plugin `claude-code-setup` (marketplace officielle Anthropic) installé au niveau du projet :
+  il recommande des automatisations pour Claude Code, en lecture seule.
+- Plugin `elephant-goldfish-model` (`egm@egm`, Google, Apache-2.0) installé au niveau du projet :
+  à utiliser pour **concevoir chaque nouvelle app avant de coder** (`/egm:egm-brainstorm` puis
+  `/egm:egm-draft`, relecture avec `/egm:egm-review`).
 - Fichier `.claude/claude-security-guidance.md` décrivant les risques propres à ce projet :
   dépôt public (aucun secret, jeton, clé ni fichier de compte de service dans le code ni dans
   une app) ; aucune mise à jour hors Google Play, pas de `REQUEST_INSTALL_PACKAGES` ;
