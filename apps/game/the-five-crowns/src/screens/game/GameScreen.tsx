@@ -69,7 +69,10 @@ export function GameScreen() {
     showToast(t('toast.undone', { n: u.k }), {
       label: t('redo'),
       run: () => {
-        update((x) => redoRound(x, u));
+        const cur = get();
+        const next = redoRound(cur, u);
+        if (next === cur) return;
+        update(() => next);
         showToast(t('toast.redone', { n: u.k }));
       },
     });

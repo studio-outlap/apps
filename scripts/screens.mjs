@@ -47,13 +47,15 @@ execFileSync('npx', ['expo', 'export', '--platform', 'web', '--output-dir', web]
 const server = http
   .createServer((req, res) => {
     let p = path.join(web, decodeURIComponent(req.url.split('?')[0]));
-    if (!p.startsWith(web) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) {
+    if (!p.startsWith(web + path.sep) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) {
       p = path.join(web, 'index.html');
     }
     res.end(fs.readFileSync(p));
   })
-  .listen(0);
-const url = `http://localhost:${server.address().port}/`;
+  // Seulement sur cette machine (127.0.0.1), pas sur le réseau.
+  .listen(0, '127.0.0.1');
+await new Promise((ok) => server.once('listening', ok));
+const url = `http://127.0.0.1:${server.address().port}/`;
 
 // 2. Écrans : chaque écran est atteint depuis l'accueil par une suite de touches.
 const text = (t) => (pg) =>

@@ -4,18 +4,22 @@ import { useCallback, useEffect } from 'react';
 import { Vibration } from 'react-native';
 import { useStore } from './store/store';
 
+/** Vibre tout de suite, sans regarder le réglage (sans effet s'il n'y a pas de vibreur). */
+export function vibrateNow(pattern: number | number[] = 12): void {
+  try {
+    Vibration.vibrate(Array.isArray(pattern) ? [0, ...pattern] : pattern);
+  } catch {
+    /* pas de vibreur : sans effet */
+  }
+}
+
 /** Vibration légère, si le réglage « Vibrations » est actif. */
 export function useBuzz(): (pattern?: number | number[]) => void {
   const { data } = useStore();
   const vib = data.vib;
   return useCallback(
     (pattern: number | number[] = 12) => {
-      if (!vib) return;
-      try {
-        Vibration.vibrate(Array.isArray(pattern) ? [0, ...pattern] : pattern);
-      } catch {
-        /* pas de vibreur : sans effet */
-      }
+      if (vib) vibrateNow(pattern);
     },
     [vib],
   );

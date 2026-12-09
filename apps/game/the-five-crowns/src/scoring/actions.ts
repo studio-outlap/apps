@@ -166,7 +166,14 @@ export function saveRound<S extends ScoringData>(
   return g ? mapGame(s, gameId, () => withRound(g, idx, scores, detail)) : null;
 }
 
-export type Undone = { gameId: string; round: number[]; detail: number[][]; k: number };
+export type Undone = {
+  gameId: string;
+  round: number[];
+  detail: number[][];
+  k: number;
+  /** La partie était-elle terminée avant l'annulation ? */
+  ended: boolean;
+};
 
 /** Annule la dernière manche (la partie redevient « en cours »). */
 export function undoLastRound<S extends ScoringData>(
@@ -181,6 +188,7 @@ export function undoLastRound<S extends ScoringData>(
     k,
     round: g.rounds[k - 1]!,
     detail: g.detail?.[k - 1] ?? [],
+    ended: !!g.ended,
   };
   const state = mapGame(s, gameId, (x) => ({
     ...x,
@@ -191,11 +199,16 @@ export function undoLastRound<S extends ScoringData>(
   return { state, undone };
 }
 
-/** « Rétablir » après une annulation. */
+/**
+ * « Rétablir » après une annulation. Sans effet (même objet rendu) si la partie
+ * a changé entre-temps : une manche saisie après l'annulation n'est jamais écrasée.
+ */
 export function redoRound<S extends ScoringData>(s: S, u: Undone): S {
+  const cur = findGame(s, u.gameId);
+  if (!cur || cur.rounds.length !== u.k - 1) return s;
   return mapGame(s, u.gameId, (g) => {
     const detail = (g.detail ?? []).slice();
     detail[u.k - 1] = u.detail;
-    return { ...g, rounds: [...g.rounds, u.round], detail };
+    return { ...g, rounds: [...g.rounds, u.round], detail, ended: u.ended };
   });
 }

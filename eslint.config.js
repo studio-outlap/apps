@@ -51,7 +51,8 @@ module.exports = [
             },
             {
               target: 'apps/game/the-five-crowns/src/{!(scoring)/**/*,*}',
-              from: 'apps/game/the-five-crowns/src/scoring/!(index).*',
+              // Tout scoring/ (sous-dossiers compris) sauf son index.
+              from: 'apps/game/the-five-crowns/src/scoring/{!(index).*,*/**/*}',
               message: 'Hors de scoring/, importer uniquement src/scoring/index.ts.',
             },
           ],

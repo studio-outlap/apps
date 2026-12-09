@@ -64,8 +64,17 @@ describe('modifications des données', () => {
     const { state, undone } = A.undoLastRound(s, id);
     expect(A.findGame(state, id)!.rounds).toEqual([]);
     expect(A.findGame(state, id)!.ended).toBe(false);
+    expect(undone!.ended).toBe(true);
+    // Une manche saisie après l'annulation : « Rétablir » ne fait plus rien.
+    const other = saveSheet(
+      state,
+      id,
+      zeroRow(typeRow(newSheet(A.findGame(state, id)!), 0, '5'), 1),
+    )!;
+    expect(A.redoRound(other, undone!)).toBe(other);
     s = A.redoRound(state, undone!);
     expect(A.findGame(s, id)!.rounds).toEqual([[20, 0]]);
+    expect(A.findGame(s, id)!.ended).toBe(true);
     s = A.savePlayer(s, { id: 'r1', name: 'Alice', suit: 0, color: '--x-pink', photo: null });
     s = A.rematch(s, id, 2000);
     expect(s.activeId).not.toBe(id);

@@ -7,6 +7,7 @@
  */
 import path from 'path';
 import { ESLint } from 'eslint';
+import { Minimatch } from 'minimatch';
 
 const ROOT = path.resolve(__dirname, '../../../..');
 const APP = path.join(ROOT, 'apps/game/the-five-crowns/src');
@@ -35,6 +36,22 @@ describe('règle des trois couches', () => {
     const f = path.join(APP, 'screens/Virtuel.ts');
     expect(await errors(f, "export { isDone } from '../scoring/game';")).toBe(1);
     expect(await errors(f, "export { isDone } from '../scoring';")).toBe(0);
+  });
+
+  it('un futur sous-dossier de scoring/ est protégé lui aussi', () => {
+    // Aucun sous-dossier n'existe encore : ESLint ignorerait un import introuvable. On vérifie
+    // donc le motif de la règle comme le fait eslint-plugin-import (chemin absolu + minimatch).
+    const zone = CONFIG.flatMap(
+      (c: { rules?: Record<string, unknown> }) =>
+        (c.rules?.[RULE] as [string, { zones: { from: string; message: string }[] }])?.[1]?.zones ??
+        [],
+    ).find((z: { message: string }) => z.message.includes('index'));
+    const mm = new Minimatch(path.resolve(ROOT, zone.from));
+    const at = (p: string) => mm.match(path.join(APP, p));
+    expect(at('scoring/game.ts')).toBe(true);
+    expect(at('scoring/sous/X.ts')).toBe(true);
+    expect(at('scoring/sous/index.ts')).toBe(true);
+    expect(at('scoring/index.ts')).toBe(false);
   });
 
   it('core n’importe rien d’une app', async () => {

@@ -1,7 +1,7 @@
 /** Réglages communs : thème, langue, taille du texte, confort, À propos. */
 import React from 'react';
 import { Platform, View } from 'react-native';
-import { useBuzz } from '../device';
+import { vibrateNow } from '../device';
 import { LANGS, useI18n } from '../i18n';
 import { useNav } from '../nav';
 import { useStore, type CoreSettings } from '../store';
@@ -74,7 +74,6 @@ export function SettingsScreen({ extraComfort }: { extraComfort?: React.ReactNod
   const { data: s, update } = useStore();
   const tr = useI18n();
   const { t } = tr;
-  const buzz = useBuzz();
   const { go } = useNav();
   const ln = LANGS.find((x) => x.c === tr.lang);
   return (
@@ -101,7 +100,8 @@ export function SettingsScreen({ extraComfort }: { extraComfort?: React.ReactNod
           onPress={() => {
             const on = !s.vib;
             update((x) => ({ ...x, vib: on }));
-            if (on) setTimeout(() => buzz(30), 0);
+            // Petite vibration de confirmation : le réglage vient d'être activé.
+            if (on) vibrateNow(30);
           }}
         />
         {extraComfort}
