@@ -10,7 +10,7 @@ Chaque app est téléchargeable ici, se met à jour toute seule, et fonctionne h
 
 | App | PROD (famille) | TEST (en cours) | État | Dernière action |
 |---|---|---|---|---|
-| Les 5 Rois | 1.0.2 · 08/12 | n°9 · 08/12 | 🔵 À jour | Build TEST réussi · 09/12 13:18 |
+| Les 5 Rois | 1.0.2 · 08/12 | n°11 · 09/12 | 🟡 En test | Build TEST réussi · 09/12 13:30 |
 
 <!-- DASHBOARD:END -->
 
