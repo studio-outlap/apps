@@ -31,3 +31,15 @@ describe('identifiant de package', () => {
     }
   });
 });
+
+describe('permissions (Google Play)', () => {
+  it("n'installe jamais de paquet : les mises à jour passent par Google Play", () => {
+    for (const variant of ['prod', 'test'] as const) {
+      const android = loadConfig(variant).android;
+      expect(android?.permissions ?? []).not.toContain('REQUEST_INSTALL_PACKAGES');
+      expect(android?.blockedPermissions ?? []).toContain(
+        'android.permission.REQUEST_INSTALL_PACKAGES',
+      );
+    }
+  });
+});

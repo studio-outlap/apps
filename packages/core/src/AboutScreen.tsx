@@ -1,7 +1,6 @@
 import React from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { appSlug, appVersion, buildNumber, commit, displayName, isTest, repo } from './variant';
-import { UpdateBanner } from './UpdateBanner';
 import type { Theme } from './theme';
 
 /** Écran « À propos », identique dans toutes les apps. */
@@ -28,12 +27,9 @@ export function AboutScreen({ theme }: { theme: Theme }) {
         ))}
       </View>
 
-      <UpdateBanner theme={theme} />
-
       <Text style={[styles.p, { color: theme.muted }]}>
-        Cette application fonctionne hors ligne. Elle ne se connecte à internet que pour vérifier
-        s'il existe une nouvelle version, au maximum une fois par jour. Aucune donnée n'est envoyée
-        : tes parties restent sur ce téléphone.
+        Cette application fonctionne hors ligne. Aucune donnée n'est envoyée : tes parties restent
+        sur ce téléphone. Les mises à jour arrivent par Google Play.
       </Text>
 
       <Pressable accessibilityRole="link" onPress={() => Linking.openURL(releasesUrl)}>

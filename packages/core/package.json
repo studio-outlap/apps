@@ -2,14 +2,12 @@
   "name": "@studio-outlap/core",
   "version": "0.1.0",
   "private": true,
-  "description": "Socle commun à toutes les apps : thème, stockage, À propos, mise à jour intégrée.",
+  "description": "Socle commun à toutes les apps : thème, stockage, À propos.",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
-    "expo-file-system": "*",
-    "expo-intent-launcher": "*",
     "@react-native-async-storage/async-storage": "*"
   }
 }

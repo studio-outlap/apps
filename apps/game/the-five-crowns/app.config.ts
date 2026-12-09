@@ -52,9 +52,13 @@ const config: ExpoConfig = {
       foregroundImage: isTest ? './assets/icon-test.png' : './assets/icon.png',
       backgroundColor: '#1a1830',
     },
-    permissions: ['REQUEST_INSTALL_PACKAGES', 'VIBRATE'],
-    // Le micro n'est jamais utilisé (photos seulement).
-    blockedPermissions: ['android.permission.RECORD_AUDIO'],
+    permissions: ['VIBRATE'],
+    // Le micro n'est jamais utilisé (photos seulement). L'installation de paquets est
+    // interdite : les mises à jour arrivent uniquement par Google Play (CLAUDE.md §5).
+    blockedPermissions: [
+      'android.permission.RECORD_AUDIO',
+      'android.permission.REQUEST_INSTALL_PACKAGES',
+    ],
   },
   plugins: [
     'expo-font',

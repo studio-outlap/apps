@@ -6,7 +6,7 @@ import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
 import { Fredoka_500Medium } from '@expo-google-fonts/fredoka/500Medium';
 import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
 import { Fredoka_700Bold } from '@expo-google-fonts/fredoka/700Bold';
-import { TestBanner, UpdateBanner } from '@studio-outlap/core';
+import { TestBanner } from '@studio-outlap/core';
 import { useFonts } from 'expo-font';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { StatusBar } from 'expo-status-bar';
@@ -108,14 +108,6 @@ function Root() {
     <View style={{ flex: 1, backgroundColor: pal.bg, paddingTop: insets.top }}>
       <StatusBar style={pal.dark ? 'light' : 'dark'} />
       <TestBanner theme={coreTheme(pal)} />
-      {/* Monté une seule fois : la mise à jour trouvée reste proposée sur l'accueil. */}
-      <View
-        style={view === 'home' ? { paddingHorizontal: 16, paddingTop: 8 } : { display: 'none' }}
-      >
-        <View style={{ width: '100%', maxWidth: 480, alignSelf: 'center' }}>
-          <UpdateBanner theme={coreTheme(pal)} />
-        </View>
-      </View>
       <View style={{ flex: 1 }}>
         <Router view={view} />
       </View>

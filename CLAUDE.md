@@ -67,7 +67,7 @@ Le propriétaire du projet est débutant : explique simplement chaque action qu'
 - Navigation.
 - Stockage local.
 - Écran « À propos » avec nom de l'app et numéro de version.
-- ~~Module de mise à jour intégrée~~ : **à supprimer** (voir section 5).
+- Pas de module de mise à jour intégrée : retiré le 09/12/2026 (voir section 5).
 
 **Règle :** pas de logique métier dans core. Une fonctionnalité n'est déplacée dans core
 ou dans un module partagé que si **au moins deux apps** en ont besoin.
@@ -143,10 +143,12 @@ Chaque app existe en deux variantes, construites à partir du même code
   modifier, se remplacer ou se mettre à jour autrement que par Google Play ; la permission
   `REQUEST_INSTALL_PACKAGES` est réservée aux apps dont le rôle principal est d'installer
   d'autres apps, et jamais pour se mettre à jour elle-même (risque : app retirée, compte suspendu).
-- Donc : le module de mise à jour par GitHub (`packages/core/src/update.ts`, la bannière
-  « Nouvelle version disponible ») et la permission `REQUEST_INSTALL_PACKAGES` sont **supprimés
-  dans la première version envoyée sur Google Play** (décision du propriétaire : pas avant, pour
-  qu'aucun téléphone ne reste coincé entre les deux). Ne pas les étendre d'ici là.
+- Donc : le module de mise à jour par GitHub (`update.ts`, la bannière « Nouvelle version
+  disponible ») et la permission `REQUEST_INSTALL_PACKAGES` sont **supprimés** (décision du
+  propriétaire du 09/12/2026, D8 de `docs/designs/the-five-crowns.md` : le module ne pouvait plus
+  rien livrer). La permission est bloquée dans `app.config.ts` (`blockedPermissions`) et un test
+  le vérifie. Les téléphones qui ont la 1.0.2 gardent leur ancien module jusqu'à leur passage
+  à la version Google Play. Ne jamais le réintroduire.
 - On garde l'écran **« À propos »** (nom de l'app, numéro de version, commit pour la variante TEST).
 
 ## 6. Compilation et publication (GitHub Actions)
@@ -456,8 +458,8 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
      confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
   4. Créer un compte de service Google avec le seul droit de publier des versions, et mettre
      sa clé dans le secret GitHub `PLAY_SERVICE_ACCOUNT_JSON`.
-  5. Écrire les workflows d'envoi vers Play (section 6), puis supprimer la mise à jour
-     intégrée et `REQUEST_INSTALL_PACKAGES` (section 5) dans la première version envoyée.
+  5. Écrire les workflows d'envoi vers Play (section 6). (La mise à jour intégrée et
+     `REQUEST_INSTALL_PACKAGES` sont déjà retirées, section 5.)
 - **Publication publique** (plus tard, si voulu) : au moins **12 testeurs** inscrits au test fermé
   sans interruption pendant **14 jours**, puis demande d'accès à la production.
 - **Rappel** : identifiant de package `com.studio_outlap.<nomapp>` (TEST : `….test`),

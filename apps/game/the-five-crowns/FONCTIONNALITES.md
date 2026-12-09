@@ -161,5 +161,5 @@ Légende : ✅ fait et vérifié · 📱 fait, à vérifier sur le téléphone (
 
 ## 14. Propre à l'app Android (en plus de la v71)
 
-- ✅ Mise à jour intégrée, écran « À propos », bandeau TEST
+- ✅ Écran « À propos », bandeau TEST (mise à jour intégrée par GitHub retirée le 09/12/2026 : les mises à jour passent par Google Play)
 - ✅ Accès à « À propos » depuis les réglages
