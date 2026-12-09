@@ -1,15 +1,19 @@
 /**
- * Fabrique `state-ref.json`, les données de référence de la TEST n°13 (commit 9a105ff).
+ * Fabrique `state-ref.json`, les données de référence de la TEST n°13 (commit 9a105ff),
+ * et `state-ref-read.json`, ces données telles que le code de la TEST n°13 les relit.
  * Lancé une seule fois, à la main : REF_WRITE=1 npx jest build-ref
  * Sans REF_WRITE, il vérifie seulement que le fichier enregistré n'a pas changé.
  */
 import fs from 'fs';
 import path from 'path';
 import * as A from '../../src/logic/actions';
+import { normalize } from '../../src/logic/persist';
 import { addCard, newSheet, typeRow, zeroRow, type Sheet } from '../../src/logic/sheet';
 import { emptyState, type State } from '../../src/logic/types';
 
 const FILE = path.join(__dirname, 'state-ref.json');
+/** Les mêmes données telles que la TEST n°13 les relit au démarrage (lecture prudente). */
+const READ_FILE = path.join(__dirname, 'state-ref-read.json');
 // Photo minuscule mais valide (PNG 1×1), suffisante pour vérifier que les photos sont relues.
 const PHOTO =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -80,6 +84,11 @@ test('données de référence (state-ref.json)', () => {
   const ref = buildReference();
   expect(ref.games).toHaveLength(4);
   expect(ref.games.at(-1)!.rounds).toHaveLength(5);
-  if (process.env.REF_WRITE === '1') fs.writeFileSync(FILE, JSON.stringify(ref, null, 2) + '\n');
+  const read = JSON.parse(JSON.stringify(normalize(ref)));
+  if (process.env.REF_WRITE === '1') {
+    fs.writeFileSync(FILE, JSON.stringify(ref, null, 2) + '\n');
+    fs.writeFileSync(READ_FILE, JSON.stringify(read, null, 2) + '\n');
+  }
   expect(JSON.parse(fs.readFileSync(FILE, 'utf8'))).toEqual(ref);
+  expect(JSON.parse(fs.readFileSync(READ_FILE, 'utf8'))).toEqual(read);
 });

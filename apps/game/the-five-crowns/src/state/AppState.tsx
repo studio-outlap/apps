@@ -2,8 +2,7 @@
  * État de l'app : données enregistrées, traductions, thème, vibrations, messages (toasts).
  * Chaque modification est enregistrée aussitôt sur le téléphone (comme la v71).
  */
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { getLocales } from 'expo-localization';
+import { useI18n, useStore, useStyle } from '@studio-outlap/core';
 import React, {
   createContext,
   useCallback,
@@ -13,11 +12,10 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useColorScheme, Vibration } from 'react-native';
-import { detectLang, isLang, translator, type Translator } from '../i18n';
-import { normalize, STORE_KEY } from '../logic/persist';
-import { emptyState, type State } from '../logic/types';
-import { DARK, FONT_SCALE, LIGHT, type Palette } from '../ui/theme';
+import { Vibration } from 'react-native';
+import { withGame, type Translator } from '../i18n';
+import type { State } from '../logic/types';
+import type { Palette } from '../ui/theme';
 
 export type ToastAction = { label: string; run: () => void };
 export type ToastMsg = { id: number; text: string; action?: ToastAction };
@@ -45,36 +43,17 @@ export function useApp(): Ctx {
   return c;
 }
 
-function phoneLang(): string | null {
-  try {
-    return getLocales()[0]?.languageCode ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/** Charge les données enregistrées (ou un état vide) avant d'afficher l'app. */
-export async function loadState(): Promise<State> {
-  try {
-    const raw = await AsyncStorage.getItem(STORE_KEY);
-    return raw ? normalize(JSON.parse(raw)) : emptyState();
-  } catch {
-    return emptyState();
-  }
-}
-
-export function AppProvider({ initial, children }: { initial: State; children: React.ReactNode }) {
-  const [s, setS] = useState<State>(initial);
+/**
+ * Façade gardée pendant la reconstruction (tranches 1 à 3) : elle rend le même objet
+ * qu'avant, construit à partir du magasin, du thème et des traductions de core.
+ */
+export function AppProvider({ children }: { children: React.ReactNode }) {
+  const { data: s, update, get, writeFailed } = useStore<State>();
+  const { pal, scale } = useStyle();
+  const core = useI18n();
+  const tr = useMemo(() => withGame(core), [core]);
   const [toast, setToast] = useState<ToastMsg | null>(null);
-  const scheme = useColorScheme();
-  const warned = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const writing = useRef<Promise<void>>(Promise.resolve());
-
-  const lang = isLang(s.lang) ? s.lang : detectLang(phoneLang());
-  const tr = useMemo(() => translator(lang), [lang]);
-  const dark = s.theme === 'dark' || (s.theme === 'system' && scheme === 'dark');
-  const pal = dark ? DARK : LIGHT;
 
   const hideToast = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
@@ -87,45 +66,14 @@ export function AppProvider({ initial, children }: { initial: State; children: R
     timer.current = setTimeout(() => setToast(null), 7000);
   }, []);
 
+  // « Mémoire pleine » : une seule fois, jusqu'à la prochaine écriture réussie.
   const trRef = useRef(tr);
   useEffect(() => {
     trRef.current = tr;
   }, [tr]);
-
-  const persist = useCallback(
-    (next: State) => {
-      // Les écritures s'enchaînent dans l'ordre : la dernière gagne toujours.
-      writing.current = writing.current.then(async () => {
-        try {
-          await AsyncStorage.setItem(STORE_KEY, JSON.stringify(next));
-          warned.current = false;
-        } catch {
-          if (!warned.current) {
-            warned.current = true;
-            showToast(trRef.current.t('save.full'));
-          }
-        }
-      });
-    },
-    [showToast],
-  );
-
-  // Copie synchrone de l'état : chaque modification part toujours de la dernière version.
-  const live = useRef(initial);
-  const get = useCallback(() => live.current, []);
-  const update = useCallback(
-    (f: (s: State) => State) => {
-      const prev = live.current;
-      const next = f(prev);
-      if (next !== prev) {
-        live.current = next;
-        setS(next);
-        persist(next);
-      }
-      return next;
-    },
-    [persist],
-  );
+  useEffect(() => {
+    if (writeFailed) showToast(trRef.current.t('save.full'));
+  }, [writeFailed, showToast]);
 
   const vib = s.vib;
   const buzz = useCallback(
@@ -148,8 +96,8 @@ export function AppProvider({ initial, children }: { initial: State; children: R
   );
 
   const value = useMemo<Ctx>(
-    () => ({ s, update, get, tr, pal, scale: FONT_SCALE[s.fs], buzz, toast, showToast, hideToast }),
-    [s, update, get, tr, pal, buzz, toast, showToast, hideToast],
+    () => ({ s, update, get, tr, pal, scale, buzz, toast, showToast, hideToast }),
+    [s, update, get, tr, pal, scale, buzz, toast, showToast, hideToast],
   );
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

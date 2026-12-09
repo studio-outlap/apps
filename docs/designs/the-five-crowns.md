@@ -690,31 +690,30 @@ D7 A, D8 A. Aucun code n'est
 *   `save.full` (« la partie… anciennes parties ou des photos ») reste dans l'app : son
     texte parle du jeu.
 
-#### 1.3 `core/store/createStore.tsx`, `core/store/settings.ts` (Créer) ; `core/storage.ts` (Modifier)
+#### 1.3 `core/store/store.tsx`, `core/store/settings.ts`, `core/store/UnreadableBanner.tsx` (Créer) ; `core/storage.ts` (Modifier)
 
 *   `core/storage.ts` : ajoute `readJSON(clé): Promise<{ status: 'empty' } | { status:
     'ok'; value: unknown } | { status: 'error' }>` ; une erreur de lecture **ou** un
     JSON invalide donne `'error'`. `loadJSON`, `saveJSON`, `removeKey` restent.
 *   `core/store/settings.ts` : `CoreSettings = { theme: 'system'|'light'|'dark'; lang?:
-    string; fs: FontSize; awake: boolean; vib: boolean }` ;
+    string; fs: TextSize; awake: boolean; vib: boolean }` ;
     `readSettings(brut: unknown): CoreSettings` (mêmes défauts qu'aujourd'hui).
-*   `core/store/createStore.tsx` :
-    `createStore<T extends CoreSettings>({ key, read, empty, onWriteError })`, où
-    `read(brut: unknown, réglages: CoreSettings): T` est la lecture prudente de l'app
-    (elle reçoit les réglages déjà lus et les place dans `T`), `empty(): T`,
-    `onWriteError(): void`. Retourne `{ StoreProvider, useStore }` ;
-    `useStore(): { data: T; update(f: (d: T) => T): void; get(): T; readOnly: boolean }`.
-*   Écritures : une file, la dernière gagne ; `onWriteError` appelé une seule fois tant
-    qu'aucune écriture n'a réussi (même remise à zéro qu'aujourd'hui).
+*   `core/store/store.tsx` (tel que codé) :
+    `<StoreProvider storageKey read empty loading>` ; `read(brut: unknown): T` est la
+    lecture prudente de l'app, puis core relit les réglages communs par-dessus
+    (`loadData`) ; `useStore<T extends CoreSettings>(): { data: T; update(f): T; get():
+    T; readOnly: boolean; writeFailed: boolean }`.
+*   Écritures : une file, la dernière gagne ; `writeFailed` devient vrai après un
+    échec et redevient faux à la prochaine écriture réussie ; l'app affiche alors
+    « Mémoire pleine » (`save.full`, texte du jeu), une fois par série d'échecs.
 *   D5 : `status 'error'` → `data = empty()`, `readOnly = true`, aucune écriture,
-    bandeau permanent `data.unreadable` affiché par `AppShell` (2.3).
+    bandeau permanent `data.unreadable` (`UnreadableBanner`).
 *   Les champs inconnus sont abandonnés, comme aujourd'hui (`normalize()`).
 
 #### 1.4 App : `src/state/AppState.tsx`, `src/App.tsx`, `src/ui/theme.ts`, `src/i18n/index.ts` (Modifier) ; `src/store.ts`, `src/i18n/game-strings.json` (Créer) ; `src/i18n/strings.json`, `src/i18n/extra.json` (Supprimer)
 
-*   `src/store.ts` : `createStore` avec la clé `the-five-crowns.state.v1`, `read` =
-    `normalize()` actuel de `src/logic/persist.ts` (inchangé), `onWriteError` = message
-    `save.full`.
+*   `src/store.ts` : clé `the-five-crowns.state.v1`, `read` = `normalize()` actuel de
+    `src/logic/persist.ts` (inchangé) ; `src/game/style.ts` : couleurs propres au jeu.
 *   `useApp()` reste une **façade** jusqu'en 4.4 et rend exactement le même objet :
     `s` = `useStore().data`, `update`, `get` = ceux de `useStore()`, `tr` =
     `useI18n().t`, `pal` et `scale` = `useStyle()`, `buzz`, `toast`, `showToast`,
@@ -731,12 +730,15 @@ D7 A, D8 A. Aucun code n'est
     fusion, clé absente). `test/i18n.test.ts` (Porter) garde ses assertions sur les
     textes du jeu.
 *   `packages/core/test/store.test.ts` (Créer, rendu par la bibliothèque de 0.4) :
-    ordre des écritures ; `onWriteError` une seule fois puis remis à zéro ; lecture
+    ordre des écritures ; `writeFailed` puis remis à zéro ; lecture
     `'error'` → `readOnly` et aucune écriture ; JSON invalide → même chose ; `'empty'`
     → `empty()` et écritures normales.
 *   `packages/core/test/settings.test.ts` (Créer) : défauts de `readSettings`.
-*   `test/compat.test.ts` (Créer) : `state-ref.json` lu par `src/store.ts` puis
-    réécrit = objet identique.
+*   `test/compat.test.ts` (Créer) : `state-ref.json` relu = `state-ref-read.json` (ces
+    données telles que la TEST n°13 les relit, fabriquées par son code) ; relu puis
+    réécrit = identique.
+*   `test/style.test.ts` (Créer) : couleurs claires et sombres identiques à celles de
+    la TEST n°13 (`test/fixtures/palette-ref.ts`).
 *   `test/strings.test.ts` (Créer) : union des dictionnaires = `strings-ref.json` +
     clés nouvelles listées dans le test.
 *   `test/persist.test.ts` : inchangé (il vise `src/logic/persist.ts`, qui existe

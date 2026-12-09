@@ -1,19 +1,20 @@
 /** Racine de l'app : polices, données enregistrées, thème, navigation et panneaux. */
-// Une graisse par import : seules les polices utilisées entrent dans l'APK.
-import { DMSans_400Regular } from '@expo-google-fonts/dm-sans/400Regular';
-import { DMSans_500Medium } from '@expo-google-fonts/dm-sans/500Medium';
-import { DMSans_700Bold } from '@expo-google-fonts/dm-sans/700Bold';
-import { Fredoka_500Medium } from '@expo-google-fonts/fredoka/500Medium';
-import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
-import { Fredoka_700Bold } from '@expo-google-fonts/fredoka/700Bold';
-import { TestBanner } from '@studio-outlap/core';
-import { useFonts } from 'expo-font';
+import {
+  BASE_BG,
+  I18nProvider,
+  StoreProvider,
+  StyleProvider,
+  TestBanner,
+  UnreadableBanner,
+  useCoreFonts,
+  useStore,
+} from '@studio-outlap/core';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import { StatusBar } from 'expo-status-bar';
-import * as SystemUI from 'expo-system-ui';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect } from 'react';
 import { BackHandler, Platform, useColorScheme, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FIVE_CROWNS_STYLE } from './game/style';
+import { GAME_STRINGS } from './i18n';
 import type { State } from './logic/types';
 import { About, LangScreen, Settings, SizeScreen, ThemeScreen } from './screens/Settings';
 import { GameScreen } from './screens/Game';
@@ -23,45 +24,48 @@ import { PanelsProvider } from './screens/panels';
 import { GroupScreen, Players } from './screens/Players';
 import { RulesScreen } from './screens/Rules';
 import { Setup } from './screens/Setup';
-import { AppProvider, loadState, useApp } from './state/AppState';
+import { AppProvider, useApp } from './state/AppState';
 import { BACK, NavProvider, useNav, type View as ViewName } from './state/Nav';
+import { emptyData, readState, STORE_KEY } from './store';
 import { ToastHost } from './ui/layout';
-import { coreTheme, DARK, LIGHT } from './ui/theme';
+import { coreTheme } from './ui/theme';
+
+const LAYERS = [GAME_STRINGS];
 
 export default function App() {
-  const [fontsOk, fontsErr] = useFonts({
-    Fredoka_500Medium,
-    Fredoka_600SemiBold,
-    Fredoka_700Bold,
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_700Bold,
-  });
-  const [initial, setInitial] = useState<State | null>(null);
+  const fontsReady = useCoreFonts();
   const scheme = useColorScheme();
-
-  useEffect(() => {
-    let alive = true;
-    loadState().then((s) => alive && setInitial(s));
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  // Sans les polices (cas très rare), l'app démarre quand même avec celles du téléphone.
-  if (!initial || (!fontsOk && !fontsErr)) {
-    return <View style={{ flex: 1, backgroundColor: (scheme === 'dark' ? DARK : LIGHT).bg }} />;
-  }
+  // Pendant le chargement : fond uni, selon le thème du téléphone.
+  const blank = (
+    <View style={{ flex: 1, backgroundColor: BASE_BG[scheme === 'dark' ? 'dark' : 'light'] }} />
+  );
+  if (!fontsReady) return blank;
   return (
     <SafeAreaProvider>
-      <AppProvider initial={initial}>
-        <NavProvider>
-          <PanelsProvider>
-            <Root />
-          </PanelsProvider>
-        </NavProvider>
-      </AppProvider>
+      <StoreProvider storageKey={STORE_KEY} read={readState} empty={emptyData} loading={blank}>
+        <Themed>
+          <AppProvider>
+            <NavProvider>
+              <PanelsProvider>
+                <Root />
+              </PanelsProvider>
+            </NavProvider>
+          </AppProvider>
+        </Themed>
+      </StoreProvider>
     </SafeAreaProvider>
+  );
+}
+
+/** Thème et langue suivent les réglages enregistrés. */
+function Themed({ children }: { children: React.ReactNode }) {
+  const { data } = useStore<State>();
+  return (
+    <StyleProvider app={FIVE_CROWNS_STYLE} mode={data.theme} size={data.fs}>
+      <I18nProvider lang={data.lang} layers={LAYERS}>
+        {children}
+      </I18nProvider>
+    </StyleProvider>
   );
 }
 
@@ -72,11 +76,6 @@ function Root() {
   const { ui, go } = useNav();
   const insets = useSafeAreaInsets();
   const view = ui.view;
-
-  // Fond de la fenêtre Android (visible derrière le clavier et pendant les transitions).
-  useEffect(() => {
-    SystemUI.setBackgroundColorAsync(pal.bg).catch(() => {});
-  }, [pal.bg]);
 
   // Garder l'écran allumé pendant une partie (réglage « Confort »).
   const awake = s.awake && view === 'game';
@@ -106,8 +105,8 @@ function Root() {
 
   return (
     <View style={{ flex: 1, backgroundColor: pal.bg, paddingTop: insets.top }}>
-      <StatusBar style={pal.dark ? 'light' : 'dark'} />
       <TestBanner theme={coreTheme(pal)} />
+      <UnreadableBanner />
       <View style={{ flex: 1 }}>
         <Router view={view} />
       </View>

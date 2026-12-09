@@ -2,12 +2,18 @@
   "name": "@studio-outlap/core",
   "version": "0.1.0",
   "private": true,
-  "description": "Socle commun à toutes les apps : thème, stockage, À propos.",
+  "description": "Socle commun à toutes les apps : thème, traductions, enregistrement, À propos.",
   "main": "src/index.ts",
   "types": "src/index.ts",
   "peerDependencies": {
     "react": "*",
     "react-native": "*",
-    "@react-native-async-storage/async-storage": "*"
+    "@react-native-async-storage/async-storage": "*",
+    "@expo-google-fonts/dm-sans": "*",
+    "@expo-google-fonts/fredoka": "*",
+    "expo-font": "*",
+    "expo-localization": "*",
+    "expo-status-bar": "*",
+    "expo-system-ui": "*"
   }
 }
