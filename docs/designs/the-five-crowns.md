@@ -986,6 +986,20 @@ D7 A, D8 A. Aucun code n'est
 *   Captures complètes de la reconstruction (`scripts/screens.mjs`), comparées à
     `…/ref/` ; chaque écart corrigé ou expliqué dans la PR.
 
+#### 5.x Écarts au plan, tels que codés (tranche 5)
+
+*   **Modèle** : en plus de la liste prévue, `src/Home.tsx`, `src/nav.ts`,
+    `src/store.ts`, `src/style.ts`, `src/strings.json` (français et anglais, les autres
+    langues prennent le français) et `test/app.test.tsx` (accueil → Réglages → À propos).
+    `react-native-svg` reste dans ses dépendances : core en a besoin (sélecteur de couleur).
+*   `doctor.mjs` ajoute le modèle à la liste des apps vérifiées ; `list-apps.mjs` est
+    inchangé (le modèle n'est jamais compilé ni publié).
+*   **Captures** : pas de dossier `new/`, les 34 captures refaites étant identiques à
+    `ref/` ; le résultat et la commande sont dans `captures/the-five-crowns/README.md`.
+*   `FONCTIONNALITES.md` : la ligne « Enregistrer une manche » disait « toast + Annuler » ;
+    le code (et la TEST n°13) n'affiche aucun message, à la demande du propriétaire.
+    La ligne est corrigée.
+
 ### Plan de vérification
 
 *   **Par tranche :** `npm run check` ; `node scripts/screens.mjs --quick`.

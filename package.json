@@ -5,7 +5,8 @@
   "description": "Collection d'apps Android familiales — Studio Outlap",
   "workspaces": [
     "packages/*",
-    "apps/*/*"
+    "apps/*/*",
+    "templates/*"
   ],
   "engines": {
     "node": ">=20"
@@ -15,7 +16,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p apps/game/the-five-crowns/tsconfig.json",
+    "typecheck": "node scripts/typecheck.mjs",
     "test": "jest --passWithNoTests",
     "doctor": "node scripts/doctor.mjs",
     "secrets": "node scripts/check-secrets.mjs",
