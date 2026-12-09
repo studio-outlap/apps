@@ -13,12 +13,21 @@ Le propriétaire du projet est débutant : explique simplement chaque action qu'
 
 - Une collection d'apps Android, **une app par usage** (compteurs de points, outils, listes, jeux…).
 - Usage familial au départ.
-- Distribution **hors Play Store** : APK publiés sur **GitHub Releases** (dépôt public).
-- Mise à jour **intégrée** dans chaque app.
-- Coût : 0 €.
+- **Distribution uniquement par Google Play** (décision du propriétaire du 09/12/2026) :
+  compte développeur **personnel**, en **test fermé** pour la famille et les amis.
+  Publication publique seulement si un jour **12 testeurs** restent inscrits au test fermé
+  pendant **14 jours** d'affilée (règle Google pour les comptes personnels), puis demande
+  d'accès à la production auprès de Google.
+- Les testeurs sont gérés par des **groupes Google**, un groupe par app et par variante :
+  | App | PROD (famille et amis) | DEV (variante TEST, propriétaire) |
+  |---|---|---|
+  | Les 5 Rois | `the-five-crowns@studio-outlap.com` | `the-five-crowns-dev@studio-outlap.com` |
+  Ajouter ou retirer un testeur = l'ajouter ou le retirer du groupe, rien à changer dans Play.
+- Plus aucun APK distribué par GitHub Releases. Les mises à jour arrivent par Google Play.
+- Coût : 25 $ une fois (compte Google Play Console), puis 0 €.
 
-- Dépôt GitHub unique pour toutes les apps : `github.com/studio-outlap/apps` (public,
-  déjà créé par le propriétaire, vide au départ, sans README ni licence).
+- Dépôt GitHub unique pour toutes les apps : `github.com/studio-outlap/apps` (public pour
+  l'instant ; il pourrait devenir privé, voir section 7).
   Ne jamais créer un nouveau dépôt pour une nouvelle app : l'ajouter dans `apps/`.
 - Pas de licence open source : le code est visible mais reste la propriété de Studio Outlap.
 
@@ -29,7 +38,7 @@ Le propriétaire du projet est débutant : explique simplement chaque action qu'
 - Android uniquement.
 - Interface en français, simple, lisible, gros boutons.
 - Fonctionnement hors ligne par défaut (données locales, AsyncStorage).
-  Le réseau ne sert qu'à la vérification des mises à jour, sauf besoin explicite d'une app.
+  Pas de réseau, sauf besoin explicite d'une app (les mises à jour passent par Google Play).
 
 ## 3. Structure du dépôt
 
@@ -51,14 +60,14 @@ Le propriétaire du projet est débutant : explique simplement chaque action qu'
 - Les types (`game`, `tools`…) sont de simples dossiers de rangement : en anglais, minuscules,
   au pluriel sauf `game`. Un nouveau type n'est créé que lorsqu'une app en a besoin.
 - Le nom d'une app (`<nom-app>`) doit être **unique dans tout le dépôt**, tous types confondus,
-  car il sert aussi de préfixe de tag et de nom d'APK.
+  car il sert aussi de préfixe de tag et de nom de fichier AAB.
 
 ### packages/core (obligatoire dans chaque app)
 - Thème clair/sombre et composants d'interface communs.
 - Navigation.
 - Stockage local.
 - Écran « À propos » avec nom de l'app et numéro de version.
-- Module de mise à jour intégrée (voir section 5).
+- ~~Module de mise à jour intégrée~~ : **à supprimer** (voir section 5).
 
 **Règle :** pas de logique métier dans core. Une fonctionnalité n'est déplacée dans core
 ou dans un module partagé que si **au moins deux apps** en ont besoin.
@@ -74,8 +83,8 @@ ou dans un module partagé que si **au moins deux apps** en ont besoin.
 | Nom du dossier | `apps/<type>/<nom-app>` en **anglais**, minuscules avec tirets (ex. `apps/game/the-five-crowns`) |
 | Identifiant de package | `com.studio_outlap.<nomapp>` (minuscules, sans tiret ni point dans `<nomapp>`) — **ne change JAMAIS** après la première version |
 | Préfixe de tag | `<nom-app>-v` (ex. `the-five-crowns-v1.2.0`) |
-| Nom de l'APK | `<nom-app>-<version>.apk` |
-| Version | `X.Y.Z` ; le `versionCode` est incrémenté automatiquement à chaque version |
+| Fichier envoyé à Google Play | AAB `<nom-app>-<version>.aab` (plus d'APK distribué) |
+| Version | `X.Y.Z` ; le `versionCode` augmente automatiquement à chaque version (Google Play refuse un `versionCode` déjà utilisé) |
 
 Changer l'identifiant de package ou la clé de signature casse les mises à jour :
 la famille devrait désinstaller puis réinstaller l'app.
@@ -83,8 +92,8 @@ la famille devrait désinstaller puis réinstaller l'app.
 **Pourquoi `studio_outlap` avec un tiret bas :** Android interdit le tiret (`-`) dans un
 identifiant de package. `studio-outlap` s'écrit donc `studio_outlap` (le tiret bas est autorisé).
 Le préfixe est passé de `com.studiooutlap` à `com.studio_outlap` le 08/12/2026, à la demande du
-propriétaire, alors qu'aucun membre de la famille n'avait encore installé d'app : c'était la
-dernière occasion de le faire sans casser les mises à jour. Il ne change plus.
+propriétaire, alors qu'aucun membre de la famille n'avait encore installé d'app. Il ne change plus :
+sur Google Play, un identifiant est **définitif dès la première publication** (même en test).
 
 ### Règle de nommage : technique en anglais, affichage en français
 
@@ -92,7 +101,7 @@ Chaque app a **deux noms**, et il ne faut pas les confondre :
 
 | | Langue | Sert à | Exemple |
 |---|---|---|---|
-| Nom technique (`<nom-app>`) | **anglais**, minuscules, tirets | dossier, préfixe de tag, nom d'APK | `the-five-crowns` |
+| Nom technique (`<nom-app>`) | **anglais**, minuscules, tirets | dossier, préfixe de tag, nom du fichier AAB, groupes Google | `the-five-crowns` |
 | Identifiant de package | **anglais**, minuscules, sans tiret (tiret bas dans `studio_outlap`) | identité Android, définitive | `com.studio_outlap.thefivecrowns` |
 | Nom affiché | **français** | ce que la famille voit sur le téléphone | `Les 5 Rois` |
 
@@ -116,46 +125,72 @@ Chaque app existe en deux variantes, construites à partir du même code
 | Icône | normale | même icône avec un bandeau « TEST » bien visible |
 | Bandeau dans l'app | aucun | bandeau discret « Version de test · <commit> » |
 | Préfixe de tag | `<nom-app>-v` (ex. `the-five-crowns-v1.2.0`) | `<nom-app>-test-` (ex. `the-five-crowns-test-42`) |
-| Type de release GitHub | release normale | **pre-release** |
-| Nom de l'APK | `<nom-app>-<version>.apk` | `<nom-app>-test-<numéro>.apk` |
+| Type de release GitHub (journal, sans fichier) | release normale | **pre-release** |
+| Google Play | fiche `com.studio_outlap.<nomapp>`, **test fermé** du groupe PROD | fiche distincte `com.studio_outlap.<nomapp>.test`, **test interne** du groupe DEV |
+| Testeurs | `<nom-app>@studio-outlap.com` | `<nom-app>-dev@studio-outlap.com` |
 
 - Les deux variantes s'installent **côte à côte** sur le même téléphone (identifiants différents).
+- Pour Google Play, ce sont **deux apps distinctes** (deux fiches dans la Play Console).
+  La variante TEST ne sort jamais du test interne.
 - Leurs données sont **séparées** : tester ne touche jamais aux parties enregistrées dans la version PROD.
 - Seul le propriétaire installe la variante TEST. La famille n'a que la PROD.
 
-## 5. Mise à jour intégrée
+## 5. Mises à jour (par Google Play)
 
-Fonctionnement commun, fourni par `packages/core` :
-
-1. Au démarrage (au maximum une fois par jour), l'app interroge l'API GitHub Releases
-   du dépôt public : `https://api.github.com/repos/studio-outlap/apps/releases`.
-2. Elle ne regarde que les releases de **son** préfixe de tag :
-   la variante PROD ne voit que les releases normales `<nom-app>-v*`,
-   la variante TEST ne voit que les pre-releases `<nom-app>-test-*`.
-3. Elle compare avec sa version installée.
-4. Si une version plus récente existe : message « Nouvelle version disponible »
-   + notes de version + bouton « Mettre à jour ».
-5. Au clic : téléchargement de l'APK avec progression, puis ouverture de l'installeur Android.
-6. Permission `REQUEST_INSTALL_PACKAGES`. Si « installer des apps inconnues » n'est pas autorisé,
-   expliquer simplement comment l'activer.
-7. **Jamais bloquant** : sans réseau ou en cas d'erreur, l'app fonctionne normalement.
+- Les mises à jour arrivent **uniquement par Google Play**, comme pour n'importe quelle app :
+  le testeur la reçoit automatiquement ou depuis le Play Store.
+- Règle Google Play vérifiée le 09/12/2026 : une app distribuée par Google Play ne doit pas se
+  modifier, se remplacer ou se mettre à jour autrement que par Google Play ; la permission
+  `REQUEST_INSTALL_PACKAGES` est réservée aux apps dont le rôle principal est d'installer
+  d'autres apps, et jamais pour se mettre à jour elle-même (risque : app retirée, compte suspendu).
+- Donc : le module de mise à jour par GitHub (`packages/core/src/update.ts`, la bannière
+  « Nouvelle version disponible ») et la permission `REQUEST_INSTALL_PACKAGES` sont **supprimés
+  dans la première version envoyée sur Google Play** (décision du propriétaire : pas avant, pour
+  qu'aucun téléphone ne reste coincé entre les deux). Ne pas les étendre d'ici là.
+- On garde l'écran **« À propos »** (nom de l'app, numéro de version, commit pour la variante TEST).
 
 ## 6. Compilation et publication (GitHub Actions)
+
+> ⚠️ **État réel au 09/12/2026 — à lire avant tout :**
+> - `build-test.yml` existe et fonctionne : il fabrique la variante TEST à chaque push sur `develop`.
+>   Il **ne joint plus d'APK** aux pre-releases (journal seulement). En attendant Google Play,
+>   l'APK de test reste téléchargeable 7 jours dans l'onglet Actions (connexion GitHub nécessaire),
+>   pour que le propriétaire puisse tester.
+> - `promote-prod.yml` (`/valider`) est **arrêté** : il ne publie plus rien et répond seulement
+>   sur la fiche que la mise en prod est suspendue. `/refuser` fonctionne toujours.
+> - **La publication vers Google Play n'existe pas encore** (ni AAB, ni compte de service,
+>   ni envoi vers Play). Elle sera écrite quand le compte Play Console sera débloqué.
+> - Le retour arrière (workflow 3) n'existe pas encore.
+> - Les versions 1.0.0 à 1.0.2 de Les 5 Rois ont été publiées en APK sur GitHub avant cette décision.
 
 Un seul dépôt, deux branches :
 
 - `develop` : branche de travail. Tout le développement se fait ici.
 - `main` : ce qui est en PROD. On n'y pousse jamais directement : on y arrive par la promotion.
+  **Seule exception** : le bot des workflows (`github-actions[bot]`) commite le tableau de bord
+  (bloc `DASHBOARD` du README) directement sur `main`.
+- Les workflows `issue_comment` et `workflow_dispatch` ne s'exécutent que depuis la branche par
+  défaut (`main`) : un fichier de workflow doit être identique sur `main` et sur `develop`.
+
+### Principe (cible avec Google Play)
+- Le build produit un **AAB** (Android App Bundle), pas un APK. Google Play ne distribue que des AAB.
+- L'AAB est signé avec la **clé d'envoi** (upload key). **Play App Signing** est activé :
+  Google garde la clé de distribution et signe ce qu'il envoie aux téléphones (voir section 7).
+- L'envoi vers Google Play se fait **par workflow**, avec un **compte de service Google**
+  stocké uniquement dans le secret GitHub `PLAY_SERVICE_ACCOUNT_JSON` (jamais dans le dépôt).
+- Les **tags et releases GitHub restent comme journal des versions**, sans aucun APK ni AAB joint.
 
 ### Workflow 1 — Build TEST (automatique)
 - Déclenché à chaque push sur `develop`.
 - Détecte quelles apps ont changé (dossier de l'app, ou `packages/` qui les concerne toutes).
-- Pour chaque app concernée : compile la variante TEST, la signe, publie une **pre-release**
-  `<nom-app>-test-<numéro>` avec l'APK et la liste des changements.
-- Le propriétaire reçoit la mise à jour dans l'app TEST sur son téléphone et valide.
+- Pour chaque app concernée : lance `check`, compile la variante TEST, la signe, crée une
+  **pre-release** `<nom-app>-test-<numéro>` (journal : commit + liste des changements) et la
+  fiche de validation.
+- **Cible Play (à écrire)** : produire l'AAB TEST et l'envoyer dans le **test interne** de la fiche
+  `….test`, réservé au groupe DEV. Le propriétaire reçoit la mise à jour par le Play Store.
 - Ne garder que les 5 dernières pre-releases TEST par app (supprimer les plus anciennes).
 
-### Workflow 2 — Promotion en PROD (sur validation du propriétaire)
+### Workflow 2 — Promotion en PROD (sur validation du propriétaire) — ⚠️ arrêté, à réécrire pour Play
 - Deux déclencheurs, qui mènent à la même promotion :
   - `workflow_dispatch`, lancé par Claude Code (`gh workflow run`) après le dialogue de validation ;
   - `issue_comment` : commentaire `/valider` du propriétaire sur la fiche de validation
@@ -164,24 +199,24 @@ Un seul dépôt, deux branches :
   incrément `Z`, `Y` ou `X`). Par défaut, si non précisé : correctif (`Z`).
 - Promeut **exactement le commit validé en TEST** (celui de la dernière pre-release de l'app),
   pas un commit plus récent.
-- Étapes : fusion de ce commit dans `main` → compilation de la variante PROD → signature →
-  release normale `<nom-app>-vX.Y.Z` avec notes de version (reprises des changements testés).
+- Étapes cibles : `check` → fusion de ce commit dans `main` → compilation de l'AAB PROD →
+  signature avec la clé d'envoi → envoi dans le **test fermé** de la fiche PROD (groupe PROD) →
+  release GitHub normale `<nom-app>-vX.Y.Z` (journal, notes reprises des changements testés).
 - **Pas d'approbation manuelle supplémentaire dans GitHub** : la validation du propriétaire,
   c'est sa confirmation dans Claude Code ou son `/valider` sur la fiche.
   Quand c'est Claude Code qui lance la promotion, il suit son exécution jusqu'au bout.
 - **Garde-fous automatiques** : avant de publier, le workflow lance les tests automatiques et
   vérifie la compilation. Si un contrôle échoue, rien n'est publié et Claude Code prévient
   le propriétaire.
-- Dès la publication, les apps PROD de la famille proposent la mise à jour.
 - Ne jamais promouvoir sans que le propriétaire l'ait demandé explicitement pour cette app.
-- Jamais de clé ou de jeton GitHub dans une app (les APK sont publics) : la promotion
+- Jamais de clé, de jeton GitHub ou de compte de service dans une app : la promotion
   ne peut pas être déclenchée depuis le téléphone.
 
-### Workflow 3 — Retour arrière (si une version PROD pose problème)
+### Workflow 3 — Retour arrière (si une version PROD pose problème) — n'existe pas encore
 - Déclenché par Claude Code sur demande (« reviens à la version précédente de <app> »).
 - Republie le code de la version PROD précédente avec un nouveau numéro de version
-  (Android refuse d'installer une version plus ancienne), pour que la famille reçoive
-  la correction par la mise à jour habituelle.
+  (Google Play refuse un `versionCode` plus petit ou déjà utilisé), pour que les testeurs
+  reçoivent la correction par la mise à jour habituelle.
 
 ### Dialogue de validation (obligatoire)
 
@@ -197,12 +232,13 @@ Claude Code mène la validation lui-même, en posant les questions avec son outi
 2. **Quand le propriétaire valide** (par le bouton ou en écrivant « c'est validé »),
    Claude Code affiche un récapitulatif et redemande une confirmation finale :
    « Je vais publier en PROD : <app> version X.Y.Z, basée sur la version TEST n°<numéro>
-   (commit <sha court>). Changements : … La famille recevra la mise à jour. Je confirme ? »
+   (commit <sha court>). Changements : … Les testeurs recevront la mise à jour. Je confirme ? »
    avec les choix : `Oui, publier` · `Non, annuler`.
    Une phrase ambiguë (« ça a l'air bien », « ok je verrai ») ne vaut **pas** validation :
    Claude Code pose la question.
+   **Tant que la promotion vers Play n'existe pas, Claude Code le dit et ne publie rien.**
 3. **Après la publication**, Claude Code confirme : « C'est fait : <app> X.Y.Z est en prod,
-   la famille verra la mise à jour à la prochaine ouverture de l'app. »
+   les testeurs la recevront par Google Play. »
    En cas d'échec : ce qui a bloqué, et le fait que rien n'a été publié.
 
 ### Tableau de bord (suivi visuel)
@@ -210,9 +246,9 @@ Claude Code mène la validation lui-même, en posant les questions avec son outi
 Le propriétaire doit voir d'un coup d'œil où en est chaque app.
 
 **1. Sur GitHub : le README du dépôt sert de tableau de bord**, mis à jour automatiquement
-par les workflows (commit sur `main` par le bot, uniquement dans le bloc délimité
-`<!-- DASHBOARD:START -->` / `<!-- DASHBOARD:END -->`). Lisible sur ordinateur et sur
-l'app GitHub du téléphone.
+par les workflows (commit sur `main` par le bot — seule exception à « jamais de push direct » —,
+uniquement dans le bloc délimité `<!-- DASHBOARD:START -->` / `<!-- DASHBOARD:END -->`).
+Lisible sur ordinateur et sur l'app GitHub du téléphone.
 - En haut : les badges d'état des workflows (Build TEST, Promotion PROD) : vert = OK, rouge = échec.
 - Un tableau, une ligne par app :
 
@@ -224,7 +260,7 @@ l'app GitHub du téléphone.
   - 🔵 À jour : la version TEST est identique à la PROD, rien en attente.
   - 🟠 Build en cours : une version TEST ou PROD est en fabrication.
   - 🟡 En test : une version TEST attend la validation du propriétaire.
-  - 🟢 En prod : version publiée, la famille la reçoit.
+  - 🟢 En prod : version publiée, les testeurs la reçoivent.
   - 🔴 Échec : un build ou des tests ont échoué (rien n'a été publié).
 - Sous le tableau, pour chaque app en test : la liste des changements pas encore en PROD.
 
@@ -244,41 +280,58 @@ Toute l'information doit donc être visible dans les releases et les issues :
 
 - **À chaque version TEST publiée**, le workflow crée une issue :
   titre `Valider <Nom affiché> TEST n°<numéro>`, label `validation` + `app:<nom-app>`,
-  corps : lien de la pre-release, commit, liste des changements depuis la dernière PROD.
+  corps : lien du journal (pre-release), commit, liste des changements depuis la dernière PROD.
   L'issue TEST précédente encore ouverte pour la même app est fermée (« remplacée par n°… »).
 - **Labels d'état** tenus à jour par les workflows sur cette issue (un seul à la fois) :
   `etat:build` (fabrication) · `etat:en-test` (attend la validation) ·
   `etat:promotion` (mise en prod en cours) · `etat:en-prod` (publiée) · `etat:echec` (échec).
 - **Échec d'un build ou des tests** : le workflow commente l'issue de l'app avec la raison
   et met `etat:echec`.
-- **Validation** : un commentaire `/valider` sur l'issue déclenche la promotion en PROD
+- **Validation** (⚠️ arrêtée en attendant Play : le workflow répond seulement que rien n'est publié) :
+  un commentaire `/valider` sur l'issue déclenche la promotion en PROD
   (workflow sur l'événement `issue_comment`), **uniquement si son auteur est le propriétaire
   du dépôt** (`studio-outlap`) ; tout autre auteur est ignoré. Le workflow répond aussitôt
-  « Validation prise en compte, mise en prod en cours », puis « Publié : <app> X.Y.Z » avec
-  le lien de la release, met `etat:en-prod` et ferme l'issue.
+  « Validation prise en compte, mise en prod en cours », puis « Publié : <app> X.Y.Z »,
+  met `etat:en-prod` et ferme l'issue.
 - **Refus** : un commentaire `/refuser <raison>` du propriétaire met l'issue en `etat:echec`
   avec la raison, sans rien publier.
 
 Ce mécanisme et le dialogue de validation dans Claude Code mènent au même workflow de promotion.
 
 ### Ce que le propriétaire dit à Claude Code
-- « Modifie X dans <app> » → Claude Code travaille sur `develop`, pousse, la version TEST arrive sur le téléphone.
+- « Modifie X dans <app> » → Claude Code travaille sur `develop`, pousse, la version TEST est fabriquée.
 - « C'est validé, passe <app> en prod » → Claude Code lance la promotion et confirme quand
-  la version PROD est publiée.
+  la version PROD est publiée (impossible tant que la promotion vers Play n'existe pas).
 - « Reviens à la version précédente de <app> » → Claude Code lance le retour arrière.
 
 ## 7. Signature et sécurité
 
-- **Une seule clé de signature** (keystore) pour toutes les apps.
+### Signature avec Google Play (Play App Signing)
+- **Play App Signing est activé** pour chaque app : Google garde la **clé de distribution**
+  et signe ce qu'il envoie aux téléphones. Nous ne signons l'AAB qu'avec la **clé d'envoi**
+  (upload key) ; si elle est perdue ou compromise, Google permet de la remplacer.
+- **Recommandation retenue pour le choix de la clé de distribution** : à la création de chaque
+  fiche Play, donner à Google la clé existante `studio-outlap` comme clé de distribution
+  (option « utiliser une clé existante »), plutôt que laisser Google en créer une. Ainsi
+  l'empreinte reste la même, et un téléphone qui a déjà la version GitHub (1.0.2) peut passer
+  à la version Play sans désinstaller. Google indique alors comment créer la clé d'envoi.
+- Une seule clé pour toutes les apps, la même pour TEST et PROD.
 - Stockée uniquement dans les **secrets GitHub** (keystore en base64 + mots de passe).
 - **Jamais** dans le code ni dans l'historique git. Le dépôt est public.
-- La même clé signe les variantes TEST et PROD.
 - Une **copie de sauvegarde** de la clé est conservée hors du dépôt par le propriétaire.
-  Clé perdue = mises à jour impossibles et enregistrement Google impossible.
 - Clé créée le 07/12/2026, alias `studio-outlap`, RSA 4096, valable jusqu'au 24/04/2054.
-- Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`.
+- Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
+  et (quand la publication Play sera écrite) `PLAY_SERVICE_ACCOUNT_JSON` : le compte de service
+  Google qui envoie les AAB sur Play. Il ne doit **jamais** être dans un fichier du dépôt.
 - Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
-- Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token) n'est commité.
+- Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token, fichier de compte
+  de service) n'est commité.
+
+### Dépôt public ou privé
+- Le dépôt n'a plus besoin d'être public (les mises à jour passent par Google Play).
+  **Le rendre privé est une proposition à faire au propriétaire, jamais une action à faire seul.**
+  À vérifier avant : minutes GitHub Actions gratuites limitées en privé, fonctions de sécurité
+  GitHub (certaines payantes en privé), badges du README.
 
 ### Qualité et revue de code (gratuit)
 
@@ -286,8 +339,8 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - Plugin officiel `security-guidance` installé au niveau du projet
   (`/plugin install security-guidance@claude-plugins-official`, portée « project »).
 - Fichier `.claude/claude-security-guidance.md` décrivant les risques propres à ce projet :
-  dépôt et APK publics (aucun secret, jeton ou clé dans le code ni dans une app) ;
-  la mise à jour intégrée ne télécharge que depuis les releases de `studio-outlap/apps` en HTTPS ;
+  dépôt public (aucun secret, jeton, clé ni fichier de compte de service dans le code ni dans
+  une app) ; aucune mise à jour hors Google Play, pas de `REQUEST_INSTALL_PACKAGES` ;
   le workflow `issue_comment` ne réagit qu'au propriétaire `studio-outlap` ;
   workflows avec permissions minimales, jamais de code de fork exécuté avec des secrets.
 - Avant chaque promotion en PROD : lancer `/security-review` et corriger ce qu'il trouve.
@@ -297,7 +350,7 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - Prettier pour le formatage (`eslint-config-prettier` pour éviter les conflits).
 - TypeScript en mode `strict`.
 - Tests avec `jest-expo` : au minimum sur la logique métier (calculs de points, règles du jeu)
-  et sur la comparaison de versions de la mise à jour intégrée.
+  et sur l'identité de chaque app (identifiant de package des deux variantes).
 - `npx expo-doctor` pour vérifier la cohérence des dépendances Expo.
 - Scripts racine : `lint`, `format`, `typecheck`, `test`, et `check` qui lance tout.
 
@@ -324,24 +377,28 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
    + l'identifiant de package (voir « Règle de nommage » en section 4). Attendre sa réponse.
 2. Choisir le type (`game`, `tools`…) et copier `templates/app/` vers `apps/<type>/<nom-app>`.
 3. Définir le nom affiché et l'icône.
-4. Brancher `packages/core` (mise à jour, thème, « À propos ») — déjà fait dans le modèle.
+4. Brancher `packages/core` (thème, « À propos ») — déjà fait dans le modèle.
 5. Ajouter l'app à la liste de la section 10.
-6. Pousser sur `develop` : la première version TEST arrive sur le téléphone du propriétaire.
-7. Après validation, promouvoir en PROD (`<nom-app>-v1.0.0`).
-8. Donner au propriétaire le lien de téléchargement à envoyer à la famille.
+6. Expliquer au propriétaire, étape par étape, ce qu'il doit créer lui-même :
+   les deux groupes Google (`<nom-app>@studio-outlap.com` et `<nom-app>-dev@studio-outlap.com`)
+   et les deux fiches dans la Play Console (PROD et `.test`), avec Play App Signing.
+7. Pousser sur `develop` : la première version TEST est fabriquée.
+8. Après validation, promouvoir en PROD (`<nom-app>-v1.0.0`), dans le test fermé du groupe PROD.
+9. Donner au propriétaire le lien d'invitation au test (Play Console) à envoyer à la famille.
 
-## 9. Installation par la famille
+## 9. Installation par la famille et les amis (test fermé Google Play)
 
-1. Ouvrir le lien de téléchargement sur le téléphone Android.
-2. Autoriser l'installation depuis cette source si le téléphone le demande.
-3. Installer.
-4. Ensuite, les mises à jour se font depuis l'app (« Mettre à jour »).
+1. Le propriétaire ajoute la personne au groupe Google de l'app
+   (ex. `the-five-crowns@studio-outlap.com`), avec l'adresse Gmail de son téléphone.
+2. La personne ouvre le **lien d'invitation au test** (donné par la Play Console) et accepte.
+3. Elle installe l'app depuis le **Play Store**.
+4. Ensuite, les mises à jour arrivent par Google Play, comme pour toute app.
 
 ## 10. Liste des apps
 
 | App | Dossier | Identifiant de package | Dernière version |
 |---|---|---|---|
-| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | 1.0.2 (versions 1.0.0 et 1.0.1 : ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
+| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | 1.0.2, APK GitHub (avant Google Play ; 1.0.0 et 1.0.1 : ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
 
 ## 11. Quand sortir une app dans son propre dépôt
 
@@ -349,7 +406,7 @@ Par défaut, toute nouvelle app va dans ce dépôt. Ne crée jamais un dépôt s
 **Préviens le propriétaire** et propose de sortir une app dans son propre dépôt seulement si :
 
 - l'app devient un **produit commercial** dont le code doit rester **privé**
-  (ce dépôt est public pour les mises à jour) ;
+  (tant que ce dépôt est public) ;
 - **une autre personne** doit travailler sur cette app sans accéder aux autres ;
 - l'app utilise une **technologie différente** (iPhone, site web, serveur…) ;
 - l'app devient **beaucoup plus grosse** que les autres, avec son propre rythme de versions.
@@ -357,21 +414,28 @@ Par défaut, toute nouvelle app va dans ce dépôt. Ne crée jamais un dépôt s
 Ranger les apps par type n'est **pas** une raison : les dossiers `apps/<type>/` suffisent.
 
 En cas de séparation : conserver l'historique git, le même identifiant de package et la même clé
-de signature, et prévoir comment les apps déjà installées trouveront leurs mises à jour
-à la nouvelle adresse (une dernière version publiée ici qui pointe vers le nouveau dépôt).
+de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'envoi déménage).
 
-## 12. Google (plus tard)
+## 12. Google Play Console
 
-- Aujourd'hui, une app téléchargée directement (hors store) n'a **pas** besoin d'être enregistrée
-  chez Google.
-- Google prévoit d'étendre la validation des développeurs à toutes les apps à partir de 2027.
-  Ce jour-là : créer un compte gratuit « distribution limitée » sur l'Android Developer Console
-  (jusqu'à 50 appareils par app), puis enregistrer chaque identifiant de package avec l'empreinte
-  SHA-256 de la clé (section 7), par ex. `com.studio_outlap.thefivecrowns`. Les variantes TEST
-  (`com.studio_outlap.<nomapp>.test`) sont des apps distinctes pour
-  Google : elles devront aussi être enregistrées et comptent dans le plafond d'apps.
-- Si un jour une app doit être publique : compte Google Play (25 $ une fois).
+- **Compte** : compte développeur **personnel**, ouvert avec `contact@studio-outlap.com`.
+  **En attente du déblocage du compte par Google** (vérification d'identité). Rien ne peut être
+  envoyé sur Play avant.
+- **Quand le compte est débloqué**, dans l'ordre (Claude Code guide le propriétaire pas à pas) :
+  1. Créer les groupes Google de chaque app (PROD et DEV, voir section 1).
+  2. Créer les fiches dans la Play Console : `com.studio_outlap.<nomapp>` (PROD) et
+     `com.studio_outlap.<nomapp>.test` (TEST), en activant Play App Signing (section 7).
+  3. Remplir ce que Google exige avant tout test : description, icône, captures, politique de
+     confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
+  4. Créer un compte de service Google avec le seul droit de publier des versions, et mettre
+     sa clé dans le secret GitHub `PLAY_SERVICE_ACCOUNT_JSON`.
+  5. Écrire les workflows d'envoi vers Play (section 6), puis supprimer la mise à jour
+     intégrée et `REQUEST_INSTALL_PACKAGES` (section 5) dans la première version envoyée.
+- **Publication publique** (plus tard, si voulu) : au moins **12 testeurs** inscrits au test fermé
+  sans interruption pendant **14 jours**, puis demande d'accès à la production.
+- **Rappel** : identifiant de package `com.studio_outlap.<nomapp>` (TEST : `….test`),
+  **définitif une fois publié** sur Google Play, même en test.
 - Références :
-  - https://developer.android.com/developer-verification?hl=fr
-  - https://developer.android.com/developer-verification/guides/limited-distribution?hl=fr
-  - https://developer.android.com/developer-verification/guides/faq?hl=fr
+  - https://support.google.com/googleplay/android-developer/answer/14151465?hl=fr (exigences de test, comptes personnels)
+  - https://support.google.com/googleplay/android-developer/answer/9888379?hl=fr (mise à jour hors Play interdite)
+  - https://support.google.com/googleplay/android-developer/answer/12085295?hl=fr (`REQUEST_INSTALL_PACKAGES`)

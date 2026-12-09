@@ -2,57 +2,67 @@
 
 À lire avant d'écrire ou de modifier du code dans ce dépôt.
 
-## 1. Le dépôt et les APK sont publics
+Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google Play**
+(tests fermés). Plus aucun APK n'est publié sur GitHub.
+
+## 1. Le dépôt est public (pour l'instant)
 
 - **Aucun secret dans le code** : ni jeton GitHub, ni mot de passe, ni clé de signature,
-  ni clé d'API. Tout ce qui est commité est lisible par n'importe qui, et le rester
-  même après suppression (l'historique git garde tout).
-- **Aucun secret dans une app non plus.** Un APK se décompile en quelques secondes :
+  ni clé d'API, ni **fichier de compte de service Google** (`*.json` de clé Google Cloud).
+  Tout ce qui est commité est lisible par n'importe qui, et le reste même après suppression
+  (l'historique git garde tout).
+- **Aucun secret dans une app non plus.** Une app installée se décompile en quelques secondes :
   ce qui est embarqué dedans est public. En particulier, aucune app ne doit pouvoir
-  déclencher une publication ou écrire sur le dépôt.
-- La clé de signature vit uniquement dans les secrets GitHub
+  déclencher une publication, écrire sur le dépôt ou parler à l'API Google Play.
+- La clé d'envoi (upload) vit uniquement dans les secrets GitHub
   (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`)
-  et dans la sauvegarde personnelle du propriétaire.
+  et dans la sauvegarde personnelle du propriétaire. La clé de distribution est gardée par
+  Google (Play App Signing).
+- Le compte de service Google qui publie sur Play vit uniquement dans un secret GitHub
+  (`PLAY_SERVICE_ACCOUNT_JSON`), jamais dans un fichier du dépôt, jamais affiché dans un log.
 - `.gitignore` bloque déjà `*.jks`, `*.keystore`, `*.p12`, `.env*`, `*.base64`.
-  Ne jamais contourner cette règle, même « temporairement ».
+  Ne jamais contourner cette règle, même « temporairement ». Ne jamais commiter un fichier
+  `*.json` contenant `"private_key"` ou `"type": "service_account"`.
+- **À proposer au propriétaire (ne pas le faire sans son accord)** : le dépôt peut devenir
+  **privé**, puisqu'il n'a plus besoin d'être public pour les mises à jour. Points à vérifier
+  avant : badges du README, minutes GitHub Actions gratuites (limitées en privé), fonctions
+  de sécurité GitHub (certaines sont payantes en privé).
 
-## 2. La mise à jour intégrée télécharge et installe du code
+## 2. Mises à jour : uniquement par Google Play
 
-C'est le point le plus sensible de tout le projet : l'app télécharge un APK et
-demande à Android de l'installer.
-
-- L'adresse interrogée est **toujours** `https://api.github.com/repos/studio-outlap/apps/releases`,
-  en HTTPS, jamais une adresse venant d'une configuration modifiable à distance.
-- L'APK téléchargé doit provenir d'une release de ce dépôt. Ne jamais suivre une
-  URL arbitraire fournie par une réponse réseau sans vérifier son origine.
-- La variante PROD ne regarde que les releases `<app>-v*`, la variante TEST que les
-  pre-releases `<app>-test-*`. Ne jamais mélanger les deux.
-- La signature protège le reste : Android refusera un APK signé avec une autre clé.
-  C'est pour cela que la clé ne doit jamais fuiter.
-- En cas d'erreur réseau, de réponse inattendue ou d'absence d'APK : abandonner en
-  silence. Une mise à jour ne doit jamais empêcher d'utiliser l'app.
+- Une app distribuée par Google Play ne doit **jamais** se mettre à jour elle-même
+  (règle « Device and Network Abuse » de Google Play) : pas de téléchargement d'APK,
+  pas d'installation de paquet, pas de code téléchargé et exécuté.
+- La permission `REQUEST_INSTALL_PACKAGES` est **interdite** dans nos apps (Google la réserve
+  aux apps dont le rôle principal est d'installer d'autres apps).
+- **Temporaire** : l'ancien module de mise à jour par GitHub (`packages/core`, `update.ts`)
+  est encore dans le code et sera supprimé, avec la permission, dans la première version envoyée
+  sur Google Play. D'ici là, il ne trouve plus aucun APK dans les releases et ne propose donc
+  plus rien. Ne pas l'étendre ni le réutiliser.
 
 ## 3. Les workflows GitHub Actions
 
 - `permissions:` minimales dans chaque workflow, au plus près de ce dont il a besoin.
 - Le workflow déclenché par `issue_comment` (`/valider`, `/refuser`) ne doit agir que si
   `github.event.comment.user.login == 'studio-outlap'`. N'importe qui peut commenter une
-  issue d'un dépôt public : sans ce contrôle, n'importe qui publierait pour la famille.
+  issue d'un dépôt public : sans ce contrôle, n'importe qui pourrait agir sur une publication.
 - Ne jamais exécuter du code venant d'un fork avec accès aux secrets
   (pas de `pull_request_target` combiné à un checkout de la branche du fork).
 - Les entrées non maîtrisées (titre d'issue, corps d'un commentaire, nom de branche)
   ne doivent jamais être insérées telles quelles dans une commande shell.
 - Actions épinglées sur une version précise.
+- Aucun APK ou AAB joint à une release GitHub : les releases ne sont qu'un journal des versions.
 
 ## 4. Les données des utilisateurs
 
 - Tout reste sur le téléphone (AsyncStorage). Aucune donnée de jeu n'est envoyée nulle part.
 - Les variantes TEST et PROD sont deux applications Android distinctes : leurs données sont
   séparées par le système. Ne jamais tenter de les faire communiquer.
-- Pas de télémétrie, pas d'analytique, pas de publicité.
+- Pas de télémétrie, pas d'analytique, pas de publicité (à déclarer ainsi dans la section
+  « Sécurité des données » de la Play Console).
 
 ## 5. Permissions Android
 
 - N'ajouter une permission que si elle est réellement nécessaire, et l'expliquer en commentaire.
-- `REQUEST_INSTALL_PACKAGES` est nécessaire à la mise à jour intégrée. C'est une permission
-  sensible : elle ne doit servir qu'à installer un APK téléchargé depuis les releases du dépôt.
+  Google Play demande de justifier les permissions sensibles.
+- `REQUEST_INSTALL_PACKAGES` : interdite (voir section 2).
