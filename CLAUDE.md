@@ -223,6 +223,11 @@ Un seul dépôt, deux branches :
 Claude Code mène la validation lui-même, en posant les questions avec son outil de question
 à choix (boutons cliquables), pas seulement dans le texte :
 
+> ⏸️ **Tant que la promotion vers Play n'existe pas** (décision du propriétaire du 09/12/2026) :
+> Claude Code annonce la version TEST (numéro, changements, comment l'installer) mais ne pose
+> **pas** la question « Est-ce que je passe cette version en prod ? ». Le dialogue ci-dessous
+> reprend quand la publication vers Play existe.
+
 1. **Après chaque version TEST publiée**, Claude Code prévient :
    « La version TEST n°<numéro> de <app> est disponible sur ton téléphone. Changements : … »
    puis demande : **« As-tu testé ? Est-ce que je passe cette version en prod ? »**
