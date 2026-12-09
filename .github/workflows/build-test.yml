@@ -231,7 +231,8 @@ jobs:
         run: |
           gh release list --limit 100 --json tagName,isPrerelease \
             --jq ".[] | select(.isPrerelease) | select(.tagName | startswith(\"$SLUG-test-\")) | .tagName" \
-            | sort -t- -k4 -n -r | tail -n +6 | while read -r T; do
+            | awk -F- '{print $NF "\t" $0}' | sort -t "$(printf '\t')" -k1,1 -n -r | cut -f2 \
+            | tail -n +6 | while read -r T; do
               echo "Suppression de $T"
               gh release delete "$T" --yes --cleanup-tag 2>/dev/null || true
             done
