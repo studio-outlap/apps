@@ -1,18 +1,4 @@
 /** Nouvelle partie (setupView de la v71). */
-import React, { useState } from 'react';
-import { Pressable, View } from 'react-native';
-import {
-  deletePlayer,
-  groupMembers,
-  quickAddPlayer,
-  rosterPlayer,
-  startGame,
-} from '../logic/actions';
-import { MAXP } from '../logic/rules';
-import type { Player } from '../logic/types';
-import { useApp } from '../state/AppState';
-import { useNav } from '../state/Nav';
-import { usePanels } from './panels';
 import {
   Btn,
   Card,
@@ -26,18 +12,31 @@ import {
   Tag,
   TopBar,
   Txt,
+  useI18n,
+  useNav,
+  useStore,
+  useStyle,
 } from '@studio-outlap/core';
-import { Avatar, AvatarRow } from '../scoring/Avatar';
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { MAXP, ROUTES } from '../game/scoring-config';
+import { deletePlayer, groupMembers, quickAddPlayer, rosterPlayer, startGame } from './actions';
+import { Avatar, AvatarRow } from './Avatar';
+import { useScoringPanels } from './panels';
+import type { Player, ScoringState } from './types';
+import { useScoringUi } from './ui';
 
 export function Setup() {
-  const { s, tr, pal, update } = useApp();
-  const { ui, setUi, go } = useNav();
-  const { openPlayer, openGroup } = usePanels();
+  const { data: s, update } = useStore<ScoringState>();
+  const { pal } = useStyle();
+  const tr = useI18n();
+  const { go } = useNav<string>();
+  const { sel: rawSel, setSel, title, setTitle } = useScoringUi();
+  const { openPlayer, openGroup } = useScoringPanels();
   const { t, tn } = tr;
   const [newName, setNewName] = useState('');
-  const sel = ui.sel.filter((id) => rosterPlayer(s, id));
+  const sel = rawSel.filter((id) => rosterPlayer(s, id));
   const n = sel.length;
-  const setSel = (f: (sel: string[]) => string[]) => setUi((u) => ({ ...u, sel: f(u.sel) }));
 
   const add = () => {
     const name = newName.trim();
@@ -75,25 +74,25 @@ export function Setup() {
   const start = () => {
     const ps = sel.map((id) => rosterPlayer(s, id)).filter((p): p is Player => !!p);
     if (ps.length < 2) return;
-    update((x) => startGame(x, ps, ui.title, Date.now()));
-    go('game', { tab: 'rank' });
+    update((x) => startGame(x, ps, title, Date.now()));
+    go(ROUTES.game);
   };
 
   return (
     <Screen
       cta={<Btn label={t(n < 2 ? 'start.min' : 'start.go')} disabled={n < 2} onPress={start} />}
     >
-      <TopBar onBack={() => go('home')} backLabel={t('back')} title={t('setup.title')} />
+      <TopBar onBack={() => go(ROUTES.home)} backLabel={t('back')} title={t('setup.title')} />
       <Lead text={t('setup.lead')} />
       {n > MAXP ? (
         <Note text={t('over.max', { n, max: MAXP })} style={{ marginTop: 0, marginBottom: 16 }} />
       ) : null}
       <Label text={t('setup.gtitle')} />
       <Field
-        value={ui.title}
+        value={title}
         maxLength={40}
         placeholder={t('setup.gph')}
-        onChangeText={(v) => setUi((u) => ({ ...u, title: v }))}
+        onChangeText={setTitle}
         accessibilityLabel={t('setup.gtitle')}
       />
 
@@ -114,7 +113,7 @@ export function Setup() {
                     max={4}
                   />
                 }
-                onPress={() => setUi((u) => ({ ...u, sel: groupMembers(s, q) }))}
+                onPress={() => setSel(() => groupMembers(s, q))}
               />
             ))}
           </View>
@@ -285,7 +284,7 @@ export function Setup() {
 }
 
 function MiniBtn({ glyph, label, onPress }: { glyph: string; label: string; onPress: () => void }) {
-  const { pal } = useApp();
+  const { pal } = useStyle();
   return (
     <Pressable
       accessibilityRole="button"
@@ -312,7 +311,7 @@ function MoveBtn({
   onPress: () => void;
   disabled: boolean;
 }) {
-  const { pal } = useApp();
+  const { pal } = useStyle();
   return (
     <Pressable
       accessibilityRole="button"

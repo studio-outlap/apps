@@ -1,4 +1,5 @@
 /** Célébration de victoire (showVictory de la v71) : podium, couronne, pluie de symboles. */
+import { alpha, Btn, mix, Txt, useBuzz, useI18n, useStyle } from '@studio-outlap/core';
 import React, { useEffect, useState } from 'react';
 import {
   AccessibilityInfo,
@@ -9,15 +10,11 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { leaders, ranks, standingOrder, totals } from '../logic/game';
-import type { Game } from '../logic/types';
-import { useApp } from '../state/AppState';
-import { alpha, mix, SUIT_TOKENS } from '../ui/theme';
-import { winsText } from './common';
-import { SuitIcon } from '../game/SuitIcon';
-import { Avatar } from '../scoring/Avatar';
-import { Btn, Txt } from '@studio-outlap/core';
-import { Crown } from '../game/Crown';
+import { Crown, RainGlyph } from '../game/scoring-config';
+import { Avatar } from './Avatar';
+import { winsText } from './format';
+import { leaders, ranks, standingOrder, totals } from './game';
+import type { Game } from './types';
 
 /** Apparition (montée + fondu) après un délai, en secondes comme la v71. */
 function useRise(delay: number, still: boolean, duration = 500) {
@@ -44,7 +41,9 @@ function useRise(delay: number, still: boolean, duration = 500) {
 }
 
 export function Victory({ g, onClose }: { g: Game; onClose: () => void }) {
-  const { tr, pal, buzz } = useApp();
+  const { pal } = useStyle();
+  const tr = useI18n();
+  const buzz = useBuzz();
   const [still, setStill] = useState(false);
   useEffect(() => {
     let alive = true;
@@ -189,7 +188,7 @@ function PodCol({
   cT: number;
   still: boolean;
 }) {
-  const { pal } = useApp();
+  const { pal } = useStyle();
   const [grow] = useState(() => new Animated.Value(still ? 1 : 0));
   useEffect(() => {
     if (still) return;
@@ -248,7 +247,7 @@ function Who({
   cT: number;
   still: boolean;
 }) {
-  const { pal } = useApp();
+  const { pal } = useStyle();
   const p = g.players[i]!;
   const rise = useRise(dl, still);
   const [drop] = useState(() => new Animated.Value(still ? 1 : 0));
@@ -295,9 +294,8 @@ function Who({
   );
 }
 
-/** Pluie de 100 symboles ♠ ♣ ♦ ♥ ★ aux couleurs des cartes. */
+/** Pluie de 100 symboles (pour Les 5 Rois : ♠ ♣ ♦ ♥ ★ aux couleurs des cartes). */
 function Rain({ cT }: { cT: number }) {
-  const { pal } = useApp();
   const { width, height } = useWindowDimensions();
   const [drops] = useState(() =>
     Array.from({ length: 100 }, (_, k) => ({
@@ -325,13 +323,7 @@ function Rain({ cT }: { cT: number }) {
       importantForAccessibility="no-hide-descendants"
     >
       {drops.map((d) => (
-        <Drop
-          key={d.k}
-          d={d}
-          h={height}
-          color={pal.tokens[SUIT_TOKENS[d.k % 5]!]!}
-          suit={d.k % 5}
-        />
+        <Drop key={d.k} d={d} h={height} />
       ))}
     </View>
   );
@@ -340,13 +332,9 @@ function Rain({ cT }: { cT: number }) {
 function Drop({
   d,
   h,
-  color,
-  suit,
 }: {
-  d: { left: number; size: number; dur: number; delay: number; rot: number };
+  d: { k: number; left: number; size: number; dur: number; delay: number; rot: number };
   h: number;
-  color: string;
-  suit: number;
 }) {
   const [v] = useState(() => new Animated.Value(0));
   useEffect(() => {
@@ -373,7 +361,7 @@ function Drop({
         ],
       }}
     >
-      <SuitIcon suit={suit} size={d.size} color={color} />
+      <RainGlyph k={d.k} size={d.size} />
     </Animated.View>
   );
 }

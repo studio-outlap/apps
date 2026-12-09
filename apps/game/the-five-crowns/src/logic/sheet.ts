@@ -7,6 +7,7 @@
  * - `vals` : score affiché = base + somme des cartes (999 au plus).
  */
 import { cardsInRound, okScore, reach, nearest, supply } from './rules';
+import { withRound } from '../scoring';
 import type { Game } from './types';
 
 export type Sheet = {
@@ -146,12 +147,10 @@ export function rowSummary(s: Sheet, i: number) {
 /** Applique la saisie à la partie (nouvelle copie). Renvoie null si la saisie n'est pas valide. */
 export function applySheet(g: Game, s: Sheet): Game | null {
   if (!canSave(s)) return null;
-  const arr = s.vals.map((v) => parseInt(v, 10) || 0);
-  const det = s.stack.map((a) => a.slice());
-  const rounds = g.rounds.map((r) => r.slice());
-  const detail = (g.detail ?? []).slice();
-  if (s.mode === 'edit') rounds[s.idx] = arr;
-  else rounds.push(arr);
-  detail[s.idx] = det;
-  return { ...g, rounds, detail };
+  return withRound(
+    g,
+    s.idx,
+    s.vals.map((v) => parseInt(v, 10) || 0),
+    s.stack.map((a) => a.slice()),
+  );
 }

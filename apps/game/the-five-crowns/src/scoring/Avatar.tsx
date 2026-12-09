@@ -1,12 +1,11 @@
-/** Avatar d'un joueur : initiale et symbole de sa couleur de carte, ou photo. */
-// Imports provisoires vers logic/ et ui/theme : remplacés en tranche 3 (scoring-config).
-import { FONTS, mix, Txt, useStyle, type Palette } from '@studio-outlap/core';
+/** Avatar d'un joueur : initiale et petit symbole (fourni par le jeu), ou photo. */
+import { FONTS, mix, Txt, useStyle } from '@studio-outlap/core';
 import React from 'react';
 import { Image, Text, View } from 'react-native';
-import { SuitIcon } from '../game/SuitIcon';
-import { okPhoto } from '../logic/persist';
-import type { Player } from '../logic/types';
-import { resolveColor, SUIT_TOKENS } from '../ui/theme';
+import { Badge } from '../game/scoring-config';
+import { playerColor } from './colors';
+import { okPhoto } from './persist';
+import type { Player } from './types';
 
 export type AvatarSize = 'sm' | 'md' | 'pe' | 'xl';
 const AV: Record<AvatarSize, { d: number; f: number; badge: number; bf: number; bw: number }> = {
@@ -15,11 +14,6 @@ const AV: Record<AvatarSize, { d: number; f: number; badge: number; bf: number; 
   pe: { d: 76, f: 34, badge: 24, bf: 15, bw: 2 },
   xl: { d: 96, f: 44, badge: 26, bf: 16, bw: 2 },
 };
-
-/** Couleur d'un joueur (sa couleur choisie, sinon celle de sa carte). */
-export function playerColor(p: Pick<Player, 'color' | 'suit'>, pal: Palette): string {
-  return resolveColor(pal, p.color ?? SUIT_TOKENS[p.suit % 5]);
-}
 
 /** Avatar : initiale + symbole de carte, ou photo. */
 export function Avatar({
@@ -85,7 +79,7 @@ export function Avatar({
             justifyContent: 'center',
           }}
         >
-          <SuitIcon suit={p.suit} size={g.bf} color={c} />
+          <Badge suit={p.suit} size={g.bf} color={c} />
         </View>
       ) : null}
     </View>

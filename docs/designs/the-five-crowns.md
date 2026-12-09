@@ -875,6 +875,36 @@ D7 A, D8 A. Aucun code n'est
     `saveSheet` (lignes 62-63) importent `saveSheet` de `src/game/entry.ts` (4.1) : en
     tranche 3, depuis le relais `src/logic/actions.ts`.
 
+#### 3.x Écarts au plan, tels que codés (tranche 3)
+
+*   **Configuration** (`src/game/scoring-config.ts`) : `ROUNDS`, `MAXP`, `Crown`,
+    `COLOR_TOKENS`, `ROUTES` comme prévu. À la place de `badge(joueur)`, `RAIN` et
+    `TOKEN_COLORS` : les composants `Badge` et `RainGlyph` (dessinés par
+    `src/game/scoring-glyphs.tsx`), `KINDS` (nombre de symboles, 5),
+    `DEFAULT_TOKENS`/`defaultColor(i)` et `FALLBACK_TOKEN`. Les couleurs réelles des
+    jetons viennent déjà du thème (`pal.tokens`, rempli par `FIVE_CROWNS_STYLE`) :
+    `resolveColor(pal, jeton)` les lit là, sans deuxième table.
+*   **État d'écran** (`scoring/ui.tsx`, `useScoringUi()`) : `sel`, `title`, `gid`, avec
+    `openSetup(sel)` et `openGroupScreen(gid)`. Le nombre de parties affichées dans
+    l'Historique et l'onglet de la partie deviennent des états locaux de leur écran :
+    ils étaient déjà remis à zéro à chaque ouverture, le comportement est le même.
+*   **Panneaux** : pas de gestionnaire dans core (voir 2.x) ; `scoring/panels.tsx`
+    fournit `useScoringPanels()` ; le panneau Règles est ouvert par l'écran de partie.
+    Les deux suppressions en 2 temps (joueur, groupe) utilisent `ConfirmBtn` de core.
+*   **Manche** : `scoring/actions.ts` a `withRound(partie, n°, points, détail)` et
+    `saveRound(...)` ; `saveSheet` (relais `src/logic/actions.ts`) et `applySheet`
+    s'en servent jusqu'à la tranche 4.
+*   **Données** : `readScoring` ne lit que les données de jeu ; `normalize` (relais)
+    y ajoute `readSettings` de core et `celeb`.
+*   **Textes** : 78 clés passent dans `scoring/strings.json` (recherche automatique des
+    clés dans `scoring/`) ; `strings.test.ts` vérifie les deux dictionnaires ensemble et
+    qu'aucune clé n'est en double.
+*   **Règle d'imports** : la cible « reste de l'app » s'écrit
+    `src/{!(scoring)/**/*,*}` ; `layers.test.ts` charge `eslint.config.js` lui-même
+    (Jest ne sait pas le faire).
+*   Les relais `src/logic/*` et `src/screens/common.ts` importent l'index de `scoring/`
+    et disparaissent en tranche 4.
+
 ### Tranche 4 — Le jeu des 5 Rois
 
 #### 4.1 `src/game/rules.ts`, `src/game/entry.ts`, `src/game/colors.ts` (Créer)

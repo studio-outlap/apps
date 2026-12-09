@@ -8,13 +8,14 @@ import { useApp } from '../state/AppState';
 import { useNav } from '../state/Nav';
 import { SUIT_TOKENS } from '../ui/theme';
 import { SuitIcon } from '../game/SuitIcon';
-import { AvatarRow } from '../scoring/Avatar';
+import { AvatarRow, useScoringUi } from '../scoring';
 import { Btn, IconBtn, NavRow, Screen, Tag, Txt } from '@studio-outlap/core';
 import { Crown } from '../game/Crown';
 
 export function Home() {
   const { s, tr, pal, update } = useApp();
   const { ui, go, setUi } = useNav();
+  const { openSetup } = useScoringUi();
   const { t } = tr;
   const live = s.games.filter((g) => !isDone(g)).sort((a, b) => b.t - a.t);
   const past = s.games.filter(isDone);
@@ -22,7 +23,7 @@ export function Home() {
 
   const open = (g: Game) => {
     update((x) => ({ ...x, activeId: g.id }));
-    go('game', { tab: 'rank' });
+    go('game');
   };
 
   return (
@@ -63,7 +64,7 @@ export function Home() {
       </View>
 
       <View style={{ marginTop: 12 }}>
-        <Btn label={t('home.new')} onPress={() => go('setup', { sel: [], title: '' })} />
+        <Btn label={t('home.new')} onPress={() => openSetup()} />
       </View>
 
       <NavRow

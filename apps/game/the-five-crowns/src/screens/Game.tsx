@@ -26,9 +26,8 @@ import { useApp } from '../state/AppState';
 import { useNav, type GameTab } from '../state/Nav';
 import { FONTS, mix } from '../ui/theme';
 import { gameName, winsText } from './common';
-import { usePanels } from './panels';
+import { RulesPanel } from './Rules';
 import { SheetPanel, type SheetOpen } from './Sheet';
-import { Victory } from './Victory';
 import {
   Btn,
   Card,
@@ -41,13 +40,15 @@ import {
   Tag,
   Txt,
 } from '@studio-outlap/core';
-import { Avatar, playerColor } from '../scoring/Avatar';
+import { Avatar, playerColor, Victory } from '../scoring';
 import { Crown } from '../game/Crown';
 
 export function GameScreen() {
   const { s, tr, pal, update, get, showToast } = useApp();
-  const { ui, setUi, go } = useNav();
-  const { openRules } = usePanels();
+  const { go } = useNav();
+  // Onglet remis sur « Classement » à chaque ouverture de la partie, comme la v71.
+  const [tab, setTab] = useState<GameTab>('rank');
+  const [rules, setRules] = useState(false);
   const { t, tn } = tr;
   const g = findGame(s, s.activeId);
   const [menu, setMenu] = useState(false);
@@ -133,7 +134,7 @@ export function GameScreen() {
         label={t('rematch')}
         onPress={() => {
           update((x) => rematch(x, g.id, Date.now()));
-          setUi((u) => ({ ...u, tab: 'rank' }));
+          setTab('rank');
           scroll.current?.scrollTo({ y: 0, animated: false });
         }}
       />
@@ -192,7 +193,7 @@ export function GameScreen() {
                     (g.demo ? ' · ' + t('tag.example').toLowerCase() : '')}
                 </Txt>
               </View>
-              <IconBtn glyph="📖" label={t('home.rc')} onPress={openRules} size={18} />
+              <IconBtn glyph="📖" label={t('home.rc')} onPress={() => setRules(true)} size={18} />
             </>
           )}
           <View accessibilityState={{ expanded: menu }}>
@@ -213,12 +214,12 @@ export function GameScreen() {
             { v: 'table' as GameTab, label: t('tab.table') },
             { v: 'stats' as GameTab, label: t('tab.stats') },
           ]}
-          value={ui.tab}
-          onChange={(tab) => setUi((u) => ({ ...u, tab }))}
+          value={tab}
+          onChange={setTab}
         />
-        {ui.tab === 'rank' ? (
+        {tab === 'rank' ? (
           <RankTab g={g} />
-        ) : ui.tab === 'stats' ? (
+        ) : tab === 'stats' ? (
           <StatsTab g={g} />
         ) : (
           <TableTab g={g} onEnter={() => setSheet({ mode: 'new', idx: r })} tot={tot} />
@@ -250,6 +251,7 @@ export function GameScreen() {
         />
       ) : null}
       {victory === g.id ? <Victory g={g} onClose={() => setVictory(null)} /> : null}
+      <RulesPanel visible={rules} onClose={() => setRules(false)} />
     </View>
   );
 }

@@ -1,7 +1,7 @@
 /**
- * Façade gardée pendant la reconstruction (jusqu'aux tranches 3 et 4) : l'écran affiché
- * vient de la navigation de core ; les réglages d'interface gardés entre les écrans
- * (sélection, onglets…) restent ici en attendant leur place définitive.
+ * Façade gardée pendant la reconstruction (jusqu'à la tranche 4) : l'écran affiché
+ * vient de la navigation de core ; les réglages d'interface du jeu gardés entre les écrans
+ * (onglet des Règles, « En cours » replié) restent ici jusqu'à la tranche 4.
  */
 import { useNav as useCoreNav } from '@studio-outlap/core';
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
@@ -14,15 +14,8 @@ export type RulesTab = 'rules' | 'cards';
 
 export type UiState = {
   view: View;
-  /** Groupe affiché (écran « group »). */
-  gid: string | null;
-  /** Sélection et titre de « Nouvelle partie ». */
-  sel: string[];
-  title: string;
-  tab: GameTab;
   rtab: RulesTab;
   acc: { live: boolean };
-  histN: number;
 };
 
 type Rest = Omit<UiState, 'view'>;
@@ -56,7 +49,7 @@ export function useNav(): NavCtx {
   );
   const go = useCallback(
     (v: View, extra?: Partial<Rest>) => {
-      setRest((r) => ({ ...r, ...(v === 'history' ? { histN: 60 } : null), ...extra }));
+      setRest((r) => ({ ...r, ...extra }));
       coreGo(v);
     },
     [setRest, coreGo],
@@ -67,13 +60,8 @@ export function useNav(): NavCtx {
 
 export function NavProvider({ children }: { children: React.ReactNode }) {
   const [rest, setRest] = useState<Rest>({
-    gid: null,
-    sel: [],
-    title: '',
-    tab: 'rank',
     rtab: 'rules',
     acc: { live: true },
-    histN: 60,
   });
   const value = useMemo(() => ({ rest, setRest }), [rest]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

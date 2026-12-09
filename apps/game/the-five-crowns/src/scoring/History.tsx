@@ -1,25 +1,38 @@
 /** Parties terminées (historyView de la v71). */
-import React from 'react';
+import {
+  Btn,
+  Card,
+  Lead,
+  ListRow,
+  Screen,
+  Tag,
+  TopBar,
+  Txt,
+  useI18n,
+  useNav,
+  useStore,
+  useStyle,
+} from '@studio-outlap/core';
+import React, { useState } from 'react';
 import { View } from 'react-native';
-import { bestScore, isDone, leaders } from '../logic/game';
-import type { Game } from '../logic/types';
-import { useApp } from '../state/AppState';
-import { useNav } from '../state/Nav';
-import { gameName, winsText } from './common';
-import { Avatar } from '../scoring/Avatar';
-import { Btn, Card, Lead, ListRow, Screen, Tag, TopBar, Txt } from '@studio-outlap/core';
-import { Crown } from '../game/Crown';
+import { Crown, ROUTES, ROUNDS } from '../game/scoring-config';
+import { Avatar } from './Avatar';
+import { gameName, winsText } from './format';
+import { bestScore, isDone, leaders } from './game';
+import type { Game, ScoringState } from './types';
 
 export function History() {
-  const { s, tr, update } = useApp();
-  const { ui, go, setUi } = useNav();
+  const { data: s, update } = useStore<ScoringState>();
+  const tr = useI18n();
+  const { go } = useNav<string>();
+  // Remis à 60 à chaque ouverture de l'écran, comme la v71.
+  const [lim, setLim] = useState(60);
   const past = s.games.filter(isDone).sort((a, b) => b.t - a.t);
-  const lim = ui.histN;
   const shown = past.slice(0, lim);
   return (
     <Screen>
       <TopBar
-        onBack={() => go('home')}
+        onBack={() => go(ROUTES.home)}
         backLabel={tr.t('back')}
         title={tr.t('home.hist')}
         sub={tr.tn('games', past.length)}
@@ -36,7 +49,7 @@ export function History() {
                 last={i === shown.length - 1}
                 onPress={() => {
                   update((x) => ({ ...x, activeId: g.id }));
-                  go('game', { tab: 'rank' });
+                  go(ROUTES.game);
                 }}
               />
             ))}
@@ -46,7 +59,7 @@ export function History() {
               ghost
               style={{ marginTop: 12 }}
               label={tr.t('hist.more', { n: Math.min(60, past.length - lim) })}
-              onPress={() => setUi((u) => ({ ...u, histN: u.histN + 60 }))}
+              onPress={() => setLim((n) => n + 60)}
             />
           ) : null}
         </>
@@ -56,12 +69,13 @@ export function History() {
 }
 
 function HistRow({ g, last, onPress }: { g: Game; last: boolean; onPress: () => void }) {
-  const { tr, pal } = useApp();
+  const { pal } = useStyle();
+  const tr = useI18n();
   const L = leaders(g);
   const meta =
     (g.title ? tr.fmtDate(g.t) + ' · ' : '') +
     tr.tn('players', g.players.length) +
-    (g.rounds.length < 11 ? ' · ' + tr.t('stopped', { n: g.rounds.length }) : '');
+    (g.rounds.length < ROUNDS ? ' · ' + tr.t('stopped', { n: g.rounds.length }) : '');
   return (
     <ListRow last={last} onPress={onPress}>
       {L[0] ? <Avatar p={L[0]} size="sm" /> : null}

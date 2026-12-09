@@ -8,6 +8,7 @@ import {
   type Lang,
   type Translator as CoreTranslator,
 } from '@studio-outlap/core';
+import { SCORING_STRINGS } from '../scoring';
 import game from './game-strings.json';
 
 export {
@@ -33,7 +34,7 @@ export function withGame(c: CoreTranslator): Translator {
   return { ...c, wildName: (r: number) => c.list('wn')[r] ?? '' };
 }
 
-const ALL = mergeStrings(game);
+const ALL = mergeStrings(SCORING_STRINGS, game);
 
 export function translator(lang: Lang): Translator {
   return withGame(makeTranslator(ALL, lang));

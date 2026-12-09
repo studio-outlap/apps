@@ -4,24 +4,21 @@ import React from 'react';
 import { FIVE_CROWNS_STYLE } from './game/style';
 import { GAME_STRINGS } from './i18n';
 import { BACK } from './nav';
+import { GroupScreen, History, Players, SCORING_STRINGS, ScoringProviders, Setup } from './scoring';
 import { GameScreen } from './screens/Game';
-import { History } from './screens/History';
 import { Home } from './screens/Home';
-import { PanelsProvider } from './screens/panels';
-import { GroupScreen, Players } from './screens/Players';
 import { RulesScreen } from './screens/Rules';
-import { Setup } from './screens/Setup';
 import { AppProvider, useApp } from './state/AppState';
 import { NavProvider, useNav } from './state/Nav';
 import { emptyData, readState, STORE_KEY } from './store';
 
-const STRINGS = [GAME_STRINGS];
+const STRINGS = [SCORING_STRINGS, GAME_STRINGS];
 
 function Providers({ children }: { children: React.ReactNode }) {
   return (
     <AppProvider>
       <NavProvider>
-        <PanelsProvider>{children}</PanelsProvider>
+        <ScoringProviders>{children}</ScoringProviders>
       </NavProvider>
     </AppProvider>
   );

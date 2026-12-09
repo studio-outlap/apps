@@ -1,27 +1,7 @@
-/** Couleurs des joueurs : 10 pastilles + couleur libre (sélecteur teinte / saturation / luminosité). */
+/** Relais (supprimé en tranche 4). Couleurs des joueurs : 10 pastilles + couleur libre (sélecteur teinte / saturation / luminosité). */
 
-/** Pastilles proposées, dans l'ordre de la v71. */
-export const COLOR_TOKENS = [
-  '--s-spade',
-  '--s-club',
-  '--s-diamond',
-  '--s-heart',
-  '--s-star',
-  '--x-pink',
-  '--x-orange',
-  '--x-lime',
-  '--x-cyan',
-  '--x-slate',
-] as const;
-
-export const SUIT_TOKENS = [
-  '--s-spade',
-  '--s-club',
-  '--s-diamond',
-  '--s-heart',
-  '--s-star',
-] as const;
-export const SUIT_GLYPHS = ['♠', '♣', '♦', '♥', '★'] as const;
+export { COLOR_TOKENS } from '../game/scoring-config';
+export { SUIT_GLYPHS, SUIT_TOKENS } from '../game/colors';
 
 export type HSV = { h: number; s: number; v: number };
 
@@ -75,8 +55,4 @@ export function readable(hx: string): string {
   return 0.299 * r + 0.587 * g + 0.114 * b > 150 ? '#16162B' : '#ffffff';
 }
 
-/** Ajoute une couleur libre en tête des récentes (10 au plus, sans doublon). */
-export function pushRecent(recent: string[], c: string): string[] {
-  if (!isHex(c)) return recent;
-  return [c, ...recent.filter((x) => x !== c)].slice(0, 10);
-}
+export { pushRecent } from '../scoring';

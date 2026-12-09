@@ -21,7 +21,7 @@ import {
 import type { Game } from '../logic/types';
 import { useApp } from '../state/AppState';
 import { FONTS, mix } from '../ui/theme';
-import { Avatar } from '../scoring/Avatar';
+import { Avatar } from '../scoring';
 import { Btn, Panel, Txt } from '@studio-outlap/core';
 
 export type SheetOpen = { mode: 'new' | 'edit'; idx: number };
