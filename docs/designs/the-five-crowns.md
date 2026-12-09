@@ -1,7 +1,7 @@
 # Les 5 Rois — reconstruction et base commune des compteurs de points
 
 *   **Auteur :** Claude (pour Studio Outlap)
-*   **Statut :** En revue, version 3. Les remarques des relecteurs sont dans
+*   **Statut :** En revue, version 4 (après les étapes 8 et 9 de la revue egm). Les remarques des relecteurs sont dans
     [`reviews/the-five-crowns/`](reviews/the-five-crowns/).
 *   **Date :** 2026-12-09
 *   **Référence :** Les 5 Rois **TEST n°13** (commit `9a105ff`), testée sur téléphone
@@ -64,7 +64,8 @@ Ce document décrit la **reconstruction complète** de l'app, avec :
     données (`loadState()` dans `src/state/AppState.tsx`). Or l'objet enregistré grossit
     vite : chaque partie garde une copie de la photo de ses joueurs (environ 10 Ko par photo, estimation à confirmer par le test de taille).
     Sur Android, AsyncStorage refuse de lire une valeur de plus d'environ 2 Mo et limite
-    l'ensemble à 6 Mo (valeur par défaut, `async-storage/android/config.gradle`). Avec
+    l'ensemble à 6 Mo (la limite de 2 Mo vient de la fenêtre de lecture d'Android,
+    `CursorWindow` ; les 6 Mo, de `async-storage/android/config.gradle`). Avec
     4 joueurs ayant une photo, 2 Mo correspondent à environ **50 parties**.
 
 ## Objectifs
@@ -94,7 +95,9 @@ Ce document décrit la **reconstruction complète** de l'app, avec :
     près celui de la TEST n°13 (36 Mo, poids noté dans `app.config.ts`).
 *   **G6 — Chaque tranche laisse une app qui marche :** après chaque tranche, l'app
     démarre (vérifié par une capture de l'accueil et d'une partie dans la version web
-    d'aperçu) et `npm run check` passe.
+    d'aperçu) et `npm run check` passe. Ce contrôle ne couvre que la version web : ce
+    qui dépend du téléphone (photo, vibration, écran allumé) n'est vérifié que sur la
+    TEST suivante.
 
 ## Hors objectifs
 
@@ -104,9 +107,9 @@ Ce document décrit la **reconstruction complète** de l'app, avec :
     « Traductions » dans « Socle visuel commun »).
 *   **Changement d'apparence** : couleurs, polices, formes et tailles restent celles de la
     TEST n°13.
-*   **Google Play (étape 4)** : AAB, envoi vers Play, retrait de la mise à jour par GitHub
-    et de `REQUEST_INSTALL_PACKAGES`. Jusque-là, le module de mise à jour est **laissé tel
-    quel** (voir « Mise à jour GitHub »).
+*   **Google Play (étape 4)** : AAB, envoi vers Play. Le retrait de la mise à jour par
+    GitHub et de `REQUEST_INSTALL_PACKAGES` est prévu à l'étape 4, **sauf si tu choisis
+    de l'avancer** (décision D8).
 *   **Module partagé `packages/scoring`** : pas maintenant (D1).
 *   **Rendre configurable pour un deuxième compteur** (plus haut total gagnant, équipes,
     distributeur fixe…) : rien n'est paramétré tant qu'un deuxième compteur n'en a pas
@@ -161,33 +164,33 @@ Pour chaque point : ce que tu verrais, puis la recommandation. Tu choisis.
     *   **Recommandation : A.**
 *   **D5 — Protection contre la perte des données (nouveau).** Ce que tu verrais : rien,
     sauf si la lecture des données échoue un jour.
-    *   **Option A — Protéger :** si la lecture échoue, l'app affiche « Tes données n'ont
-        pas pu être lues. Rien n'a été effacé. » (8 langues) et **n'écrit plus rien**
-        jusqu'au prochain démarrage. Les données restent intactes sur le téléphone. Si
-        elles sont trop grosses, un correctif peut les récupérer.
+    *   **Option A — Protéger :** si la lecture échoue (lecture impossible ou contenu
+        illisible), l'app démarre vide et affiche en haut de chaque écran un bandeau
+        permanent : « Tes données n'ont pas pu être lues. Rien n'a été effacé. Ce que
+        tu fais maintenant ne sera pas enregistré. » (8 langues). Elle **n'écrit plus
+        rien** jusqu'au prochain démarrage. Les données restent intactes sur le
+        téléphone ; si elles sont trop grosses, un correctif peut les récupérer.
+        Pourquoi dans la reconstruction et pas à part (comme D6) : le code
+        d'enregistrement est réécrit de toute façon, et la protection ne change pas
+        les données.
     *   **Option B — Garder le comportement actuel** (démarrage vide, données écrasées à la
         première action). Risque accepté.
     *   **Recommandation : A.** C'est le seul changement de comportement, et il ne se voit
         qu'en cas de panne.
 *   **D6 — Photos copiées dans chaque partie (nouveau).** Ce que tu verrais : rien
-    aujourd'hui ; avec l'option C, l'app ne s'ouvrirait plus normalement après environ
+    aujourd'hui ; sans correction, l'app ne s'ouvrirait plus normalement après environ
     50 parties avec 4 joueurs en photo (≈ 25 parties à 8 joueurs).
-    *   **Option A — Ne plus copier les photos, dans cette reconstruction (dernière
-        tranche, annulable seule).** Une partie ne garde la photo d'un joueur que si
-        celui-ci a été supprimé de la liste ; sinon elle affiche la photo de la liste
-        (qui est de toute façon recopiée dans toutes ses parties à chaque modification
-        aujourd'hui). Les anciennes données restent lisibles telles quelles et sont
-        allégées à la première écriture. Écart à G2 : le format reste lisible par
-        l'ancienne app, mais une ancienne app relisant des données allégées
-        n'afficherait pas les photos dans ses parties (initiale à la place) : seul effet
-        d'un retour arrière.
-    *   **Option B — Le faire juste après, dans un changement séparé.** La reconstruction
-        reste strictement « mêmes données » ; la limite est corrigée avant que la famille
-        accumule des parties (la 1.0.2, publiée le 08/12/2026, est la seule version qu'elle peut avoir).
-    *   **Option C — Ne rien faire pour l'instant.** La protection D5 évite la perte, mais
-        l'app ne s'ouvrirait plus normalement une fois la limite atteinte.
-    *   **Recommandation : B** (garde la reconstruction simple à vérifier, et corrige la
-        limite avant la première version Google Play).
+    La correction : une partie ne garde plus la photo d'un joueur, sauf si ce joueur a
+    été supprimé de la liste ; sinon elle affiche la photo de la liste (déjà recopiée
+    aujourd'hui dans toutes ses parties à chaque modification, donc rien ne change à
+    l'écran). Les anciennes données restent lisibles et sont allégées à la première
+    écriture. Seul effet d'un retour arrière : une ancienne app relisant des données
+    allégées afficherait l'initiale au lieu de la photo dans les parties passées.
+    *   **Option A — Dans cette reconstruction** (dernière tranche, annulable seule).
+    *   **Option B — Juste après, dans un changement séparé**, avant la première version
+        Google Play. La reconstruction reste strictement « mêmes données ».
+    *   **Recommandation : B** (la reconstruction reste simple à vérifier ; la limite est
+        corrigée avant que la famille reçoive quoi que ce soit de nouveau).
 *   **D7 — Ordre d'arrivée chez la famille.** La mise en prod par GitHub est arrêtée :
     la famille ne recevra la reconstruction que par Google Play, dans la même version que
     le retrait de la mise à jour par GitHub (étape 4).
@@ -196,8 +199,28 @@ Pour chaque point : ce que tu verrais, puis la recommandation. Tu choisis.
     *   **Option B — Faire la première version Play avec l'ancien code**, puis la
         reconstruction dans une version Play suivante. Un seul changement à la fois pour
         la famille, mais l'étape 4 (retrait de la mise à jour) doit alors être faite deux
-        fois : sur l'ancien code puis sur le nouveau.
+        fois : sur l'ancien code puis sur le nouveau (sauf si D8 = A : il est alors
+        fait une seule fois, maintenant).
     *   **Recommandation : A.**
+*   **D8 — Retirer la mise à jour par GitHub maintenant (nouveau).** Le 09/12/2026 tu as
+    décidé de garder ce module jusqu'à la première version Play, « pour qu'aucun
+    téléphone ne reste coincé ». Depuis, il ne peut plus rien livrer : les TEST n'ont
+    plus d'APK jointe et la mise en prod par GitHub est arrêtée. Les téléphones de la
+    famille gardent la 1.0.2 (et son module) quoi qu'on fasse ici : seule la prochaine
+    version, qui arrivera par Google Play, est concernée. Ce que tu verrais : sur ta
+    TEST, plus de bandeau « Nouvelle version disponible » (il ne pouvait plus
+    apparaître).
+    *   **Option A — Le retirer maintenant, avant la reconstruction** (un commit à part) :
+        `update.ts`, `UpdateBanner.tsx`, l'ancien type de thème de core, son test, la
+        permission `REQUEST_INSTALL_PACKAGES` et les modules `expo-file-system` et
+        `expo-intent-launcher`. La reconstruction n'a plus à garder l'ancien thème, et le
+        modèle d'app ne risque pas d'en hériter (règle `CLAUDE.md` §5 « ne pas les
+        étendre »).
+    *   **Option B — Garder ta décision du 09/12** : le module reste jusqu'à l'étape 4 ;
+        la reconstruction garde une fonction de passage du nouveau thème à l'ancien, et
+        « À propos » reçoit une option pour ne pas l'afficher dans le modèle d'app.
+    *   **Recommandation : A.** Changer une décision que tu as prise, c'est à toi de le
+        dire ; `CLAUDE.md` §5 sera mis à jour en conséquence.
 
 ## Parcours principaux
 
@@ -269,7 +292,6 @@ Pour chaque point : ce que tu verrais, puis la recommandation. Tu choisis.
 │ packages/core — commun à TOUTES les apps, sans logique métier        │
 │   thème, composants, navigation, enregistrement, traductions,        │
 │   réglages communs, À propos, bandeau TEST, vibration, écran allumé  │
-│   (+ mise à jour GitHub inchangée jusqu'à l'étape 4)                 │
 └────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -277,42 +299,46 @@ Pour chaque point : ce que tu verrais, puis la recommandation. Tu choisis.
 avec la configuration Expo) et lancée par `npm run lint` et `npm run check` :
 
 *   `packages/core` n'importe rien d'une app ;
-*   `src/scoring/**` n'importe rien de `src/` en dehors de `src/scoring/` ;
+*   `src/scoring/**` n'importe rien de `src/` en dehors de `src/scoring/`, sauf
+    `src/game/scoring-config.ts` ;
 *   le reste de `src/` n'importe de `src/scoring/` que `src/scoring/index.ts`.
 
-Un test vérifie que la règle se déclenche bien (un fichier d'exemple interdit doit être
-refusé).
+Un test vérifie que la règle se déclenche bien (voir 3.4).
 
-**Ce que `src/scoring/` reçoit du jeu.** Tout passe par un seul fournisseur,
-`ScoringProvider`, placé par l'app autour de ses écrans. Il reçoit, et rien d'autre :
+**Ce que `src/scoring/` reçoit du jeu.** Un seul fichier de l'app est autorisé dans
+`scoring/` : `src/game/scoring-config.ts` (la règle d'imports fait cette exception). Il
+contient, et rien d'autre :
 
-| Reçu | Utilisé par | Pour Les 5 Rois |
+| Contenu | Utilisé par | Pour Les 5 Rois |
 |---|---|---|
-| `rounds` (nombre de manches) | partie terminée, stats, Historique (« arrêtée manche n ») | 11 |
-| `maxPlayers` (seuil de l'avertissement « plus de joueurs que la règle officielle ») | Nouvelle partie, panneau groupe | 7 (`MAXP`) |
+| `ROUNDS` (nombre de manches) | partie terminée, stats, Historique (« arrêtée manche n ») | 11 |
+| `MAXP` (seuil de l'avertissement « plus de joueurs que la règle officielle ») | Nouvelle partie, panneau groupe | 7 |
 | `Crown` (dessin de la couronne) | Historique, célébration, classement | couronne aux 5 couleurs |
 | `badge(joueur)` (petit symbole sur l'avatar) | Avatar | symbole de sa couleur de carte |
-| `defaultColor(i)` et `colorChoices` (couleurs proposées) | fiche joueur, ajout rapide | 5 couleurs de cartes + 5 couleurs |
-| `resolveColor(jeton)` (jeton enregistré → couleur affichée, selon le thème) | Avatar, fiche joueur, graphique | jetons `'--s-heart'`… |
-| `rain` (symboles et couleurs de la pluie) | célébration | ♠ ♣ ♦ ♥ ★ |
-| `nav` (rappels : accueil, ouvrir une partie, Nouvelle partie avec une sélection, Joueurs, Groupe, Historique) | tous les écrans de `scoring/` | écrans de l'app |
+| `COLOR_TOKENS`, `defaultColor(i)` (couleurs proposées) | fiche joueur, ajout rapide | 5 couleurs de cartes + 5 couleurs |
+| `TOKEN_COLORS` (jeton enregistré → couleur claire et sombre) | `resolveColor` de `scoring/` | jetons `'--s-heart'`… |
+| `RAIN` (symboles et couleurs de la pluie) | célébration | ♠ ♣ ♦ ♥ ★ |
+| `ROUTES` (noms des écrans : accueil, partie, Nouvelle partie, Joueurs, Groupe, Historique) | tous les écrans de `scoring/` | écrans de l'app |
 
-`scoring/` contient ses propres textes (`scoring/strings.json`, déplacés de
-`strings.json`) et garde lui-même son état d'écran (sélection et titre de « Nouvelle
-partie », nombre de parties affichées dans l'Historique), en mémoire comme aujourd'hui.
-Il lit et modifie les données par l'enregistrement de core (un seul objet, voir
-« Enregistrement »), avec le type `ScoringData` qu'il définit ; l'app ajoute à ce type
-ses propres champs (`celeb`).
+Un fournisseur de réglages ne sera écrit que le jour où `scoring/` sera déplacé dans
+`packages/scoring` (le deuxième compteur dira alors ce qui doit changer).
 
-Le panneau « Règles » n'est plus hébergé par le gestionnaire de panneaux de
-`panels.tsx` : il appartient à l'app, qui l'ouvre elle-même. Avant de coder, la liste
-ci-dessus est vérifiée fichier par fichier contre les imports actuels de
-`History.tsx`, `Victory.tsx`, `panels.tsx`, `Players.tsx`, `Setup.tsx` (première tâche de
-la tranche 3).
+`scoring/` contient ses propres textes (`src/scoring/strings.json`) et son état d'écran
+(sélection, titre et groupe choisi de « Nouvelle partie », groupe ouvert, nombre de
+parties affichées dans l'Historique), en mémoire comme aujourd'hui (`useScoringUi()`).
+**Accès aux données :** core expose `useStore<T>()` ; `scoring/` l'utilise avec
+`T extends ScoringData` (le type qu'il définit) ; l'app ajoute ses propres champs
+(`celeb`).
+
+Les panneaux (fiche joueur, recadrage, groupe, Règles, saisie d'une manche) s'ouvrent
+par le gestionnaire de panneaux de core (`usePanel()`) ; `scoring/` fournit
+`useScoringPanels()` (`openPlayer`, `openNewPlayer`, `openGroup`) ; l'app ouvre
+elle-même le panneau Règles et la saisie.
 
 ### Données enregistrées
 
-Une seule clé AsyncStorage : `the-five-crowns.state.v1`, un objet JSON. TEST et PROD
+Une seule clé AsyncStorage pour les données : `the-five-crowns.state.v1`, un objet JSON
+(le module de mise à jour écrit aussi `core.lastUpdateCheck`, qui disparaît avec lui). TEST et PROD
 sont deux apps Android distinctes : leurs données sont séparées par Android.
 
 | Champ | Contenu | Lu par |
@@ -371,7 +397,7 @@ Contenu de chaque écran : `FONCTIONNALITES.md`, sans changement.
 | §11 Réglages | `packages/core` ; la ligne « Animation de victoire » est ajoutée par l'app |
 | §12 Données | enregistrement de `packages/core` + lecture prudente de `scoring/` |
 | §13 Apparence, accessibilité, bouton retour | `packages/core` (+ couleurs de cartes de l'app) |
-| §14 À propos, bandeau TEST, mise à jour intégrée | `packages/core` |
+| §14 À propos, bandeau TEST, mise à jour intégrée | `packages/core` (mise à jour : retirée, D8) |
 
 L'écran de partie reste dans l'app : bandeau de manche, tableau (atout de chaque ligne)
 et saisie par cartes sont propres aux 5 Rois. Il utilise les calculs de `scoring/`.
@@ -385,8 +411,9 @@ l'écran de partie ; un fichier par composant ou petite famille de composants da
 clair / sombre). Les couleurs de base (fond, surfaces, texte, texte secondaire, traits,
 vert, rouge) sont celles de la TEST n°13 (`src/ui/theme.ts`). Chaque app fournit sa
 couleur principale (claire et sombre) et ses couleurs propres.
-`packages/core/src/theme.ts` (son type `Theme`) est **gardé jusqu'à l'étape 4** parce
-que `UpdateBanner` l'utilise ; « À propos » et le bandeau TEST passent au nouveau thème.
+Le nouveau thème est rangé dans `packages/core/src/style/` (noms `StyleProvider`,
+`useStyle`, `Palette`, `TEXT_SCALES`) pour ne pas entrer en conflit avec l'ancien
+`packages/core/src/theme.ts`, retiré avec D8.
 
 **Typographie.** Fredoka (titres) et DM Sans (texte) ; tailles multipliées par le réglage
 « Taille du texte » ; zoom du téléphone limité à ×1,4 ; chiffres de même largeur pour
@@ -411,35 +438,37 @@ dictionnaire par couche : core (textes communs), `scoring/`, app. Les textes son
 **déplacés, pas réécrits** : un test compare, langue par langue et clé par clé, l'union
 des trois dictionnaires avec une copie figée des anciens `strings.json` et `extra.json`.
 Seuls ajouts : les phrases de « À propos » (aujourd'hui en français seulement) et le
-message de D5, dans les 8 langues.
+message de D5, dans les 8 langues. Répartition par préfixe de clé : voir 1.2 et 3.2.
 
 **Navigation.** Selon D2 ; option A : `src/state/Nav.tsx` déplacé dans core et rendu
 général (l'app donne la liste de ses écrans et de leurs parents, c'est-à-dire l'actuelle
-table `BACK`).
+table `BACK`). Signature en 2.3.
 
 **Enregistrement.** Un seul magasin de données dans core, construit sur
 `packages/core/src/storage.ts`, qui possède **tout** l'objet enregistré : une seule
 copie en mémoire, une seule fonction de modification, une seule file d'écriture (la
 dernière écriture gagne). Core lit lui-même les 5 réglages communs ; l'app fournit la
-lecture prudente du reste. Comportement de `src/state/AppState.tsx`, plus : « Mémoire
-pleine » une seule fois si une écriture échoue, et la protection D5 (une lecture ratée
-est distinguée de « rien d'enregistré »). Les 5 noms de réglages sont réservés à core.
+lecture prudente du reste. Comportement de `src/state/AppState.tsx`, plus la protection
+D5 (une lecture ratée est distinguée de « rien d'enregistré »). Signature en 1.3.
 
-**Mise à jour GitHub.** `update.ts`, `UpdateBanner.tsx` et `theme.ts` ne sont pas
-modifiés jusqu'à l'étape 4. `UpdateBanner` reste monté par l'app sur l'accueil et dans
-« À propos », comme aujourd'hui, avec son paramètre `theme` fourni par une petite
-fonction de passage du nouveau thème à l'ancien format. L'étape 4 supprimera ces
-fichiers, cette fonction et deux lignes de l'app.
+**Mise à jour GitHub.** Selon D8. Option A : retirée avant la reconstruction
+(tranche 0). Option B : `update.ts`, `UpdateBanner.tsx` et `theme.ts` ne changent pas
+jusqu'à l'étape 4 ; `UpdateBanner` reste monté par l'app sur l'accueil et par
+`AboutScreen` de core (c'est lui qui le monte aujourd'hui) ; la conversion du nouveau
+thème vers l'ancien se fait dans core, reprise de `coreTheme()` (`src/ui/theme.ts`).
 
 **Dépendances.** Les modules natifs (polices, écran allumé, langue du téléphone, zones de
 l'écran, dessins SVG, barre d'état, fond de fenêtre) restent déclarés dans le
 `package.json` de chaque app (Android doit les intégrer à l'app) ; core les déclare
-comme `peerDependencies`. `npm run doctor` (expo-doctor) le vérifie.
+comme `peerDependencies` (liste en 2.4). `npm run doctor` (expo-doctor) vérifie les
+versions des modules de chaque app ; la cohérence avec les `peerDependencies` de core
+est vérifiée par `npm install`.
 
 ### Variantes TEST et PROD
 
-`app.config.ts` ne change pas : identifiants, noms, icônes, permissions
-(`REQUEST_INSTALL_PACKAGES`, `VIBRATE`), micro bloqué, architectures ARM.
+`app.config.ts` ne change pas : identifiants, noms, icônes, permission `VIBRATE`, micro
+bloqué, architectures ARM. Seule exception : `REQUEST_INSTALL_PACKAGES` est retirée si
+D8 = A.
 
 ### Vérifier le même comportement
 
@@ -447,9 +476,9 @@ comme `peerDependencies`. `npm run doctor` (expo-doctor) le vérifie.
     `9a105ff`) dans la version web d'aperçu, avec un jeu de données fixe : chaque écran
     et chaque panneau, en clair et en sombre, en français, plus l'accueil et une partie
     en allemand et en « Très grande » taille.
-2.  `FONCTIONNALITES.md` reçoit une colonne « vérifié après reconstruction » ; chaque
-    ligne indique comment elle est vérifiée : test automatique, capture comparée, ou sur
-    téléphone (photo, vibration, écran allumé, bouton retour).
+2.  Chaque ligne de `FONCTIONNALITES.md` reçoit à la fin la mention de sa
+    vérification après reconstruction : `· vérif : test`, `· vérif : capture` ou
+    `· vérif : téléphone` (photo, vibration, écran allumé, bouton retour).
 3.  Après la reconstruction, mêmes captures, comparées côte à côte ; chaque écart est
     corrigé ou expliqué dans la PR.
 4.  Le propriétaire déroule les parcours 1 à 3 sur la TEST suivante. C'est sa
@@ -504,20 +533,20 @@ comme `peerDependencies`. `npm run doctor` (expo-doctor) le vérifie.
 | Données trop grosses (photos copiées) | L'app ne s'ouvre plus normalement après ≈ 50 parties avec photos | D6 ; D5 évite au moins la perte |
 | Photo, recadrage, vibration, écran allumé : impossibles à tester hors téléphone | Régression visible seulement sur téléphone | Lignes marquées « sur téléphone » dans la liste de parité |
 | Contournement de la règle d'imports | `scoring/` ne peut plus être déplacé d'un bloc | Règle ESLint + test qui vérifie qu'elle se déclenche |
-| Données relues qui cachent autre chose (adresse, code) | Problème de sécurité | Contrôles des photos et couleurs conservés et testés |
 | La famille reçoit reconstruction et passage à Play en même temps | Deux sources possibles pour un problème | D7 ; TEST plus longue |
 | Pas de retour arrière en PROD | Une PROD fautive reste en place | Retour arrière Play (republier l'ancien code avec un numéro plus grand) prévu à l'étape 4 |
-| Bibliothèque de test incompatible (D4) | Pas de test de parcours automatique | Vérifiée à l'installation ; option B sinon |
+| Bibliothèque de test incompatible (D4) | Pas de test de parcours automatique | Installée et vérifiée dès la tranche 0 ; option B sinon |
 
 ## Exigences non fonctionnelles
 
 *   **Données et vie privée :** aucune donnée ne quitte le téléphone ; le seul accès
-    réseau reste la vérification de mise à jour GitHub (supprimée à l'étape 4).
+    réseau est la vérification de mise à jour GitHub, supprimée par D8 (ou à l'étape 4).
 *   **Taille des données :** un test calcule la taille du JSON pour un jeu « grande
     famille » (8 joueurs, tous avec photo de 160 px, 500 parties terminées) et pour
-    50 parties à 4 joueurs avec photos, et compare au seuil de 2 Mo ; le résultat est
-    écrit dans le test et sert à décider D6. (Le stockage simulé des tests n'a pas de
-    limite : on mesure la taille, pas le comportement du téléphone.)
+    50 parties à 4 joueurs avec photos. Il **échoue** si le même jeu **sans photo**
+    dépasse 2 Mo ; avec photos, il affiche seulement la taille (sert à D6). (Le
+    stockage simulé des tests n'a pas de limite : on mesure la taille, pas le
+    comportement du téléphone.)
 *   **Démarrage :** temps entre l'appui sur l'icône et l'accueil, mesuré par le
     propriétaire à l'œil sur son téléphone : pas de différence perceptible avec la TEST
     n°13.
@@ -530,8 +559,10 @@ comme `peerDependencies`. `npm run doctor` (expo-doctor) le vérifie.
     travail (exception), relue automatiquement avant fusion. Une PR est une demande de
     fusion que l'on peut relire et commenter sur GitHub avant d'accepter.
 *   **Un commit par tranche** dans la PR : chaque tranche peut être annulée seule.
-*   **Après la fusion**, la poussée sur `develop` déclenche `build-test.yml`, qui fabrique
-    la TEST suivante (même fonctionnement qu'aujourd'hui).
+*   **Après la fusion dans `develop`**, `build-test.yml` fabrique la TEST suivante (même
+    fonctionnement qu'aujourd'hui). Claude écrit alors la comparaison avec la 1.0.2
+    (changements, régressions possibles) dans
+    `docs/designs/reviews/the-five-crowns/comparaison-1.0.2.md` et te la résume.
 *   **Retour arrière en TEST :** `git revert` (un commit qui annule un autre commit) de la
     fusion sur `develop` ; la TEST suivante reprend l'ancienne app et les données restent
     lisibles.
@@ -559,166 +590,343 @@ comme `peerDependencies`. `npm run doctor` (expo-doctor) le vérifie.
 
 ## Plan d'implémentation détaillé (Detailed Implementation Plan)
 
-Écrit pour les recommandations : D1 A, D2 A, D3 A, D4 A, D5 A, D6 B, D7 A. Si le
+Écrit pour les recommandations : D1 A, D2 A, D3 A, D4 A, D5 A, D6 B, D7 A, D8 A. Si le
 propriétaire choisit autrement, ce plan est mis à jour avant de coder. Aucun code n'est
-écrit dans ce document. « Repris de » : comportement et valeurs du fichier cité (commit
-`9a105ff`) conservés, code réécrit proprement.
+écrit dans ce document ; les signatures ci-dessous fixent les interfaces.
 
-Chaque tranche est un commit. Après chaque tranche : `npm run check` vert et captures de
-l'accueil et d'une partie dans la version web d'aperçu (G6). Tant qu'un ancien fichier
-sert encore, il reste ; il est supprimé dans la tranche où plus rien ne l'utilise.
+**Conventions.**
 
-### Tranche 0 — Références
+*   Chemins : `core/…` = `packages/core/src/…` ; `src/…` et `test/…` =
+    `apps/game/the-five-crowns/src/…` et `…/test/…`.
+*   Actions : **Créer** (le fichier n'existe pas), **Modifier** (il existe, il est
+    changé), **Supprimer**, **Porter** (un test existant pointe vers le nouveau code ;
+    seules ses lignes `import` changent, ses valeurs attendues jamais).
+*   « Repris de » : comportement et valeurs du fichier cité (commit `9a105ff`) conservés,
+    code réécrit.
+*   Chaque tranche est un commit. Contrôle de fin de tranche (G6) : `npm run check` et
+    captures de l'accueil et d'une partie (script de 0.2).
+*   **Relais :** un ancien fichier encore importé n'est pas supprimé ; il devient un
+    relais (il réexporte la nouvelle version) et disparaît dans la tranche où son
+    dernier utilisateur disparaît. Les relais sont listés à chaque tranche.
 
-#### 0.1 Captures de référence, `test/fixtures/state-ref.json`, `test/fixtures/strings-ref.json` (Créer)
+### Tranche 0 — Préparation
 
-*   Captures de la TEST n°13 (voir « Vérifier le même comportement ») rangées hors du
-    dépôt (artefact de la PR) ; état complet écrit par le code actuel (tous les champs,
-    une partie en cours avec détail des cartes, une photo, des couleurs libres) ; copie
-    figée de `strings.json` + `extra.json`.
+#### 0.1 `test/fixtures/state-ref.json` (Créer)
 
-### Tranche 1 — Thème, traductions et enregistrement dans `packages/core`
+*   Produit une seule fois par `test/fixtures/build-ref.test.ts` (Créer ; ignoré sauf si
+    `REF_WRITE=1`), qui utilise les fonctions de `src/logic/actions.ts` du commit
+    `9a105ff` : 5 joueurs (un avec photo, une couleur libre), 2 groupes, 3 parties
+    terminées, une partie en cours à la manche 6 avec détail des cartes, tous les
+    réglages différents de leur valeur par défaut, `recent` rempli.
+*   `compat.test.ts` (1.5) compare des **objets** (égalité profonde), pas des octets :
+    Prettier reformate les fichiers JSON.
 
-#### 1.1 `packages/core/src/theme/palette.ts`, `color.ts`, `fonts.ts`, `ThemeProvider.tsx` (Créer)
+#### 0.2 `scripts/screens.mjs` (Créer) ; `docs/designs/captures/the-five-crowns/ref/` (Créer)
 
-*   Couleurs de base et échelles de texte (repris de `src/ui/theme.ts`), type de ce que
-    fournit l'app, outils de couleur (repris de `src/logic/colors.ts` et
-    `src/ui/theme.ts`), polices, fournisseur de thème (suit le thème du téléphone, règle
-    le fond de fenêtre et la barre d'état comme `src/App.tsx`), petite fonction de
-    passage à l'ancien type `Theme` pour `UpdateBanner`.
+*   Script Playwright (déjà installé dans l'environnement) : lance l'aperçu web
+    (`STUDIO_PREVIEW_WEB=1`), charge `state-ref.json`, enregistre une capture par écran
+    et par panneau, en clair et en sombre (français), plus l'accueil et une partie en
+    allemand et en taille « Très grande ». Option `--quick` : accueil et partie
+    seulement (contrôle de fin de tranche).
+*   Captures de référence de la TEST n°13 rangées dans `…/ref/` ; celles de la
+    reconstruction dans `…/new/` (tranche 5). Supprimées du dossier après ta
+    validation ; l'historique git les garde.
 
-#### 1.2 `packages/core/src/i18n/engine.ts`, `I18nProvider.tsx`, `strings.json` (Créer)
+#### 0.3 `test/fixtures/strings-ref.json` (Créer)
 
-*   Moteur repris de `src/i18n/index.ts`, capable de fusionner plusieurs dictionnaires.
-    Clés déplacées depuis `strings.json` : `back`, `cancel`, `save`, `close`, `ok`,
-    `validate`, `confirmdel`, `set.title`, `set.theme`, `set.lang`, `set.size`,
-    `set.comfort`, `set.awake`, `set.awake.hint`, `set.vib`, `set.vib.hint`,
-    `set.unsupported`, `set.about`, `theme.*`, `size.*`, `save.full` ; clés nouvelles
-    `about.*` et `data.unreadable` (D5), en 8 langues.
+*   Copie figée de `src/i18n/strings.json` + `src/i18n/extra.json` (clés réunies).
 
-#### 1.3 `packages/core/src/store/createStore.tsx`, `settings.ts` (Créer) ; `packages/core/src/storage.ts` (Modifier)
+#### 0.4 `package.json` racine, `package-lock.json`, `jest.config.js` (Modifier) ; `jest.setup.js` (Créer)
 
-*   Magasin unique décrit en « Enregistrement », protection D5 comprise. `storage.ts`
-    reçoit une lecture qui distingue « rien d'enregistré » (`null`) d'une erreur ; les
-    deux fonctions existantes restent.
+*   `@testing-library/react-native` en `devDependencies` (D4) ; un test minimal qui
+    affiche un `<Text>` vérifie sa compatibilité avec React 19.3, React Native 0.88 et
+    jest-expo 58. Si elle échoue : D4 option B, et `flow.test.tsx` (4.5) est retiré du
+    plan.
+*   `jest.setup.js` charge le stockage simulé officiel
+    (`@react-native-async-storage/async-storage/jest/async-storage-mock`).
 
-#### 1.4 App : `src/App.tsx`, `src/state/AppState.tsx` (Modifier) ; `src/i18n/game-strings.json` (Créer) ; `src/ui/theme.ts`, `src/i18n/index.ts`, `strings.json`, `extra.json` (Supprimer)
+#### 0.5 Retrait de la mise à jour GitHub (D8 = A)
 
-*   L'app utilise le thème, les traductions et l'enregistrement de core ;
-    `AppState.tsx` ne garde que ce que core ne fait pas encore (messages, vibration).
+*   Supprimer : `core/update.ts`, `core/UpdateBanner.tsx`,
+    `packages/core/test/update.test.ts`.
+*   Modifier : `core/AboutScreen.tsx` (ne monte plus `UpdateBanner`), `core/index.ts`,
+    `packages/core/package.json` (retire `expo-file-system`, `expo-intent-launcher`),
+    `src/App.tsx` (retire le bandeau de l'accueil),
+    `apps/game/the-five-crowns/package.json` (mêmes modules),
+    `apps/game/the-five-crowns/app.config.ts` (retire `REQUEST_INSTALL_PACKAGES`),
+    `test/app-config.test.ts` si elle cite la permission, `package-lock.json`,
+    `CLAUDE.md` §3 et §5 (module retiré).
+*   `core/theme.ts` reste (type de « À propos » et du bandeau TEST) jusqu'en 2.4.
+*   Si D8 = B : cette tâche disparaît ; 1.1 ajoute `toLegacyTheme()` (repris de
+    `coreTheme()`), et `AboutScreen` reçoit `showUpdate?: boolean` (faux par défaut,
+    vrai pour Les 5 Rois).
 
-#### 1.5 Tests : `packages/core/test/color.test.ts`, `i18n.test.ts`, `store.test.ts` (Créer) ; `test/i18n.test.ts`, `test/persist.test.ts` (Porter) ; `test/compat.test.ts`, `test/strings.test.ts` (Créer)
+### Tranche 1 — Thème, traductions et enregistrement dans core
 
-*   `store.test.ts` : ordre des écritures, « Mémoire pleine » une seule fois, lecture
-    ratée → aucune écriture, réglages relus et réécrits sans toucher aux autres champs.
-    `compat.test.ts` : `state-ref.json` relu puis réécrit à l'identique. `strings.test.ts`
-    : union des dictionnaires = copie figée + clés nouvelles listées.
+#### 1.1 `core/style/palette.ts`, `core/style/color.ts`, `core/style/fonts.ts`, `core/style/StyleProvider.tsx`, `core/style/index.ts` (Créer)
 
-### Tranche 2 — Composants, navigation et réglages dans `packages/core`
+*   `palette.ts` : couleurs de base claires et sombres, `TEXT_SCALES`
+    (`vsmall` 0,8 · `small` 0,9 · `normal` 1 · `large` 1,12 · `xl` 1,25), repris de
+    `src/ui/theme.ts`.
+*   `color.ts` : `mix`, `alpha` (de `src/ui/theme.ts`) ; `isHex`, `hex2hsv`, `hsv2hex`,
+    `readable` (de `src/logic/colors.ts`).
+*   `fonts.ts` : chargement de Fredoka et DM Sans par core lui-même ; `FONTS`.
+*   `StyleProvider` : `{ accent: { light: string; dark: string }; extra?: Record<string,
+    { light: string; dark: string }> ; children }` ; `useStyle(): { pal: Palette; scale:
+    number; dark: boolean }` ; règle le fond de fenêtre et la barre d'état comme
+    `src/App.tsx`.
+*   Exports sous ces noms seulement (aucun conflit avec `FontSize`, `Theme` de
+    `core/theme.ts`).
 
-#### 2.1 `packages/core/src/ui/` (Créer) : `Txt.tsx`, `Btn.tsx`, `IconBtn.tsx`, `ConfirmBtn.tsx`, `Card.tsx`, `Tag.tsx`, `TopBar.tsx`, `rows.tsx`, `Seg.tsx`, `StatGrid.tsx`, `text.tsx`, `form.tsx`, `ColorPicker.tsx`, `Screen.tsx`, `Panel.tsx`, `Toast.tsx`
+#### 1.2 `core/i18n/engine.ts`, `core/i18n/I18nProvider.tsx`, `core/i18n/strings.json` (Créer)
+
+*   Moteur repris de `src/i18n/index.ts` : `t(clé, valeurs?)`, pluriels des 8 langues,
+    date courte ; fusionne les dictionnaires dans l'ordre core → `scoring/` → app.
+*   `core/i18n/strings.json` reçoit les blocs `langs` et `locale` et les clés `back`,
+    `cancel`, `save`, `close`, `ok`, `validate`, `confirmdel`, `set.*` (dont `set.about`,
+    qui vient de `extra.json`), `theme.*`, `size.*` ; clés nouvelles `about.*` et
+    `data.unreadable` (D5), en 8 langues.
+*   `save.full` (« la partie… anciennes parties ou des photos ») reste dans l'app : son
+    texte parle du jeu.
+
+#### 1.3 `core/store/createStore.tsx`, `core/store/settings.ts` (Créer) ; `core/storage.ts` (Modifier)
+
+*   `core/storage.ts` : ajoute `readJSON(clé): Promise<{ status: 'empty' } | { status:
+    'ok'; value: unknown } | { status: 'error' }>` ; une erreur de lecture **ou** un
+    JSON invalide donne `'error'`. `loadJSON`, `saveJSON`, `removeKey` restent.
+*   `core/store/settings.ts` : `CoreSettings = { theme: 'system'|'light'|'dark'; lang?:
+    string; fs: FontSize; awake: boolean; vib: boolean }` ;
+    `readSettings(brut: unknown): CoreSettings` (mêmes défauts qu'aujourd'hui).
+*   `core/store/createStore.tsx` :
+    `createStore<T extends CoreSettings>({ key, read, empty, onWriteError })`, où
+    `read(brut: unknown, réglages: CoreSettings): T` est la lecture prudente de l'app
+    (elle reçoit les réglages déjà lus et les place dans `T`), `empty(): T`,
+    `onWriteError(): void`. Retourne `{ StoreProvider, useStore }` ;
+    `useStore(): { data: T; update(f: (d: T) => T): void; get(): T; readOnly: boolean }`.
+*   Écritures : une file, la dernière gagne ; `onWriteError` appelé une seule fois tant
+    qu'aucune écriture n'a réussi (même remise à zéro qu'aujourd'hui).
+*   D5 : `status 'error'` → `data = empty()`, `readOnly = true`, aucune écriture,
+    bandeau permanent `data.unreadable` affiché par `AppShell` (2.3).
+*   Les champs inconnus sont abandonnés, comme aujourd'hui (`normalize()`).
+
+#### 1.4 App : `src/state/AppState.tsx`, `src/App.tsx`, `src/ui/theme.ts`, `src/i18n/index.ts` (Modifier) ; `src/store.ts`, `src/i18n/game-strings.json` (Créer) ; `src/i18n/strings.json`, `src/i18n/extra.json` (Supprimer)
+
+*   `src/store.ts` : `createStore` avec la clé `the-five-crowns.state.v1`, `read` =
+    `normalize()` actuel de `src/logic/persist.ts` (inchangé), `onWriteError` = message
+    `save.full`.
+*   `useApp()` reste une **façade** jusqu'en 4.4 et rend exactement le même objet :
+    `s` = `useStore().data`, `update`, `get` = ceux de `useStore()`, `tr` =
+    `useI18n().t`, `pal` et `scale` = `useStyle()`, `buzz`, `toast`, `showToast`,
+    `hideToast` inchangés. Aucun écran n'est modifié.
+*   `src/ui/theme.ts` : relais (réexporte `core/style` ; garde `SUIT_TOKENS`,
+    `resolveColor`, `coreTheme`). `src/i18n/index.ts` : relais vers `core/i18n`.
+*   `src/i18n/game-strings.json` : toutes les clés non reprises par core.
+
+#### 1.5 Tests
+
+*   `packages/core/test/color.test.ts` (Créer) : `mix`, `alpha`, `hex2hsv`/`hsv2hex`
+    aller-retour, `readable`.
+*   `packages/core/test/i18n.test.ts` (Créer) : moteur seulement (pluriels, valeurs,
+    fusion, clé absente). `test/i18n.test.ts` (Porter) garde ses assertions sur les
+    textes du jeu.
+*   `packages/core/test/store.test.ts` (Créer, rendu par la bibliothèque de 0.4) :
+    ordre des écritures ; `onWriteError` une seule fois puis remis à zéro ; lecture
+    `'error'` → `readOnly` et aucune écriture ; JSON invalide → même chose ; `'empty'`
+    → `empty()` et écritures normales.
+*   `packages/core/test/settings.test.ts` (Créer) : défauts de `readSettings`.
+*   `test/compat.test.ts` (Créer) : `state-ref.json` lu par `src/store.ts` puis
+    réécrit = objet identique.
+*   `test/strings.test.ts` (Créer) : union des dictionnaires = `strings-ref.json` +
+    clés nouvelles listées dans le test.
+*   `test/persist.test.ts` : inchangé (il vise `src/logic/persist.ts`, qui existe
+    encore) ; porté une seule fois, en 4.4.
+*   Relais à la fin de la tranche : `src/ui/theme.ts`, `src/i18n/index.ts`,
+    `useApp()`.
+
+### Tranche 2 — Composants, navigation et réglages dans core
+
+#### 2.1 `core/ui/` (Créer) : `Txt.tsx`, `Btn.tsx`, `IconBtn.tsx`, `ConfirmBtn.tsx`, `Card.tsx`, `Tag.tsx`, `TopBar.tsx`, `rows.tsx`, `Seg.tsx`, `StatGrid.tsx`, `text.tsx`, `form.tsx`, `ColorPicker.tsx`, `Screen.tsx`, `Panel.tsx`, `Toast.tsx`, `index.ts`
 
 *   Repris de `src/ui/kit.tsx`, `form.tsx`, `layout.tsx` (sauf `Avatar`, `AvatarRow`,
     `Crown`, `SuitIcon`). La puce reçoit un élément à afficher devant le nom.
+    `ConfirmBtn` remplace les 3 copies de la suppression en 2 temps.
 
 #### 2.2 `src/scoring/Avatar.tsx`, `src/game/Crown.tsx`, `src/game/SuitIcon.tsx` (Créer)
 
-*   Sortis de `kit.tsx` dans cette tranche, pour que `kit.tsx` puisse être supprimé.
+*   Sortis de `kit.tsx`. `Avatar.tsx` garde provisoirement ses imports actuels
+    (`src/logic/persist.ts`, `src/ui/theme.ts`) : la règle d'imports n'existe qu'à
+    partir de 3.4, et il est modifié en 3.3.
 
-#### 2.3 `packages/core/src/nav/createNav.tsx`, `packages/core/src/settings/SettingsScreens.tsx`, `packages/core/src/device.ts`, `packages/core/src/AppShell.tsx` (Créer)
+#### 2.3 `core/nav/createNav.tsx`, `core/panel/PanelHost.tsx`, `core/settings/SettingsScreens.tsx`, `core/device.ts`, `core/AppShell.tsx` (Créer)
 
-*   Navigation reprise de `src/state/Nav.tsx` et du bouton retour de `src/App.tsx` ;
-    écrans Réglages repris de `src/screens/Settings.tsx` (l'app peut ajouter des lignes
-    à « Confort ») ; vibration, écran allumé, « moins d'animations » ; racine commune
-    (zones de l'écran, chargement, thème, traductions, messages, bandeau TEST).
+*   `createNav<S extends string>(parents: Record<S, S | null>, start: S)` →
+    `{ NavProvider, useNav(): { view: S; go(v: S): void; back(): boolean } }` ;
+    `back()` va au parent, rend `false` à la racine.
+*   `PanelHost` : `usePanel(): { open(contenu: ReactNode): void; close(): void; isOpen:
+    boolean }`, un panneau à la fois, comme aujourd'hui.
+*   `AppShell` : zones de l'écran, polices, `StyleProvider`, `I18nProvider`,
+    `StoreProvider`, `NavProvider`, `PanelHost`, messages, bandeau TEST, bandeau D5.
+    Bouton retour d'Android : `isOpen` → `close()` ; sinon `back()` ; sinon quitte.
+*   `SettingsScreens` : repris de `src/screens/Settings.tsx` ;
+    `extraComfortRows?: ReactNode` (l'app y met « Animation de victoire »).
+*   `device.ts` : vibration (si `vib`), écran allumé (`useKeepAwake(actif)` si
+    `awake`), « moins d'animations ».
 
-#### 2.4 `packages/core/src/AboutScreen.tsx`, `TestBanner.tsx`, `index.ts`, `package.json` (Modifier)
+#### 2.4 `core/AboutScreen.tsx`, `core/TestBanner.tsx`, `core/index.ts`, `packages/core/package.json` (Modifier) ; `core/theme.ts` (Supprimer)
 
-*   Nouveau thème et traductions pour « À propos » et le bandeau TEST ; exports ;
-    `peerDependencies`. `update.ts`, `UpdateBanner.tsx`, `theme.ts`, `variant.ts`,
-    `version.ts` non modifiés.
+*   « À propos » et le bandeau TEST passent à `useStyle()` et aux traductions.
+*   `peerDependencies` : `react`, `react-native`, `@react-native-async-storage/async-storage`,
+    `expo-font`, `@expo-google-fonts/fredoka`, `@expo-google-fonts/dm-sans`,
+    `expo-keep-awake`, `expo-localization`, `react-native-safe-area-context`,
+    `react-native-svg`, `expo-status-bar`, `expo-system-ui` (versions : celles de
+    l'app). Celles qu'utilise déjà la tranche 1 y sont ajoutées dès la tranche 1.
 
-#### 2.5 App : écrans actuels basculés sur core ; `src/ui/kit.tsx`, `form.tsx`, `layout.tsx`, `src/state/Nav.tsx`, `src/screens/Settings.tsx` (Supprimer)
+#### 2.5 App : écrans basculés sur core ; `src/App.tsx` (Modifier) ; `src/ui/kit.tsx`, `src/ui/form.tsx`, `src/ui/layout.tsx`, `src/state/Nav.tsx`, `src/screens/Settings.tsx` (Supprimer)
+
+*   Tous les fichiers de `src/screens/` importent les composants de `core/ui` au lieu
+    de `src/ui/`. `src/nav.ts` (Créer) : `createNav` avec la table `BACK` actuelle ;
+    `go('history')` remet aussi l'Historique à 60 parties, comme aujourd'hui (fait par
+    l'écran Historique à son ouverture).
+*   État d'écran de la partie (`tab`, `rtab`, `acc.live`) : `src/game/gameUi.ts`
+    (Créer), en mémoire, gardé quand on quitte et revient sur l'écran, comme aujourd'hui.
+    `celebrate` (jamais lu) n'est pas repris.
 
 #### 2.6 Tests : `packages/core/test/nav.test.ts` (Créer)
 
+*   Retour depuis `group` → `players` ; retour avec un panneau ouvert → le panneau se
+    ferme, l'écran reste ; retour depuis l'accueil → `back()` rend `false` (l'app
+    quitte) ; `go()` puis `back()` revient au parent, pas à l'écran précédent.
+
 ### Tranche 3 — `src/scoring/`
 
-#### 3.1 Vérification des dépendances (première tâche)
+#### 3.1 Vérification des dépendances (première tâche, avant d'écrire)
 
-*   Liste « Ce que `src/scoring/` reçoit » comparée aux imports actuels de chaque fichier
-    déplacé ; tout écart est ajouté au tableau du document avant de coder.
+*   Les imports actuels de `History.tsx`, `Victory.tsx`, `panels.tsx`, `Players.tsx`,
+    `Setup.tsx`, `common.ts`, `logic/game.ts`, `logic/actions.ts`, `logic/persist.ts`
+    sont comparés au tableau « Ce que `src/scoring/` reçoit » ; tout écart y est ajouté
+    (commit de ce document) avant de coder.
 
-#### 3.2 `src/scoring/types.ts`, `game.ts`, `stats.ts`, `actions.ts`, `persist.ts`, `ScoringProvider.tsx`, `strings.json`, `index.ts` (Créer)
+#### 3.2 `src/game/scoring-config.ts`, `src/scoring/types.ts`, `game.ts`, `stats.ts`, `actions.ts`, `persist.ts`, `colors.ts`, `format.ts`, `ui.ts`, `panels.ts`, `strings.json`, `index.ts` (Créer) ; `src/i18n/game-strings.json`, `src/screens/common.ts` (Modifier)
 
-*   Repris de `src/logic/types.ts`, `game.ts`, `actions.ts`, `persist.ts` (partie
-    données) ; fournisseur décrit en « Ce que `src/scoring/` reçoit » ; textes déplacés.
-    L'enregistrement d'une manche reçoit des scores et un détail déjà validés par le jeu.
+| Aujourd'hui | Devient |
+|---|---|
+| `logic/rules.ts` : `ROUNDS`, `MAXP` | `src/game/scoring-config.ts` (même noms) ; `logic/rules.ts` les réexporte jusqu'en 4.1 |
+| `logic/game.ts` (`isDone`, totaux, classement…) | `scoring/game.ts`, mêmes signatures (lit `ROUNDS` dans la configuration) |
+| `logic/actions.ts` sauf `saveSheet` | `scoring/actions.ts`, mêmes signatures |
+| `logic/actions.ts` : `saveSheet(s, id, sheet)` | `src/game/entry.ts` (4.1), même signature, qui appelle `scoring/actions.ts` `saveRound(s, id, scores, detail)` (Créer) |
+| `logic/colors.ts` : `pushRecent` | `scoring/colors.ts` ; `resolveColor(jeton, sombre)` lit `TOKEN_COLORS` |
+| `logic/colors.ts` : `COLOR_TOKENS`, `SUIT_TOKENS` | `src/game/scoring-config.ts` (`COLOR_TOKENS`), `src/game/colors.ts` (`SUIT_TOKENS`, une seule copie) |
+| `logic/persist.ts` : `okPhoto`, `okColor`, lecture des joueurs, groupes, parties | `scoring/persist.ts` : `readScoring(brut): ScoringData` |
+| `screens/common.ts` : `gameName`, `namesOf`, `winsText` | `scoring/format.ts` ; `common.ts` devient un relais |
+| `UiState` : `sel`, `title`, `gid`, `histN` | `scoring/ui.ts` : `useScoringUi()` |
+| `panels.tsx` : `openPlayer`, `openNewPlayer`, `openGroup` | `scoring/panels.ts` : `useScoringPanels()` sur `usePanel()` |
 
-#### 3.3 `src/scoring/PlayerPanel.tsx`, `CropPanel.tsx`, `GroupPanel.tsx`, `Players.tsx`, `GroupScreen.tsx`, `History.tsx`, `Setup.tsx`, `Victory.tsx` (Créer)
+*   Textes : une clé (hors core) utilisée par au moins un fichier de `scoring/` va de
+    `game-strings.json` à `scoring/strings.json` ; les autres restent dans l'app. Les
+    dictionnaires étant fusionnés, une clé utilisée des deux côtés marche partout. La
+    répartition est faite par recherche des clés dans le code (pas à la main) et
+    vérifiée par `strings.test.ts`.
 
-*   Repris de `src/screens/panels.tsx`, `Players.tsx`, `History.tsx`, `Setup.tsx`,
-    `Victory.tsx`. Les écrans de l'app pointent vers ces nouveaux écrans dans cette
-    tranche ; les anciens fichiers sont supprimés dans la même tranche.
+#### 3.3 `src/scoring/PlayerPanel.tsx`, `CropPanel.tsx`, `GroupPanel.tsx`, `Swatches.tsx`, `Players.tsx`, `GroupScreen.tsx`, `History.tsx`, `Setup.tsx`, `Victory.tsx` (Créer) ; `src/scoring/Avatar.tsx` (Modifier) ; `src/screens/panels.tsx`, `Players.tsx`, `History.tsx`, `Setup.tsx`, `Victory.tsx` (Supprimer) ; `src/App.tsx`, `src/screens/Game.tsx`, `src/screens/Home.tsx` (Modifier)
+
+*   Repris des fichiers supprimés. `cropGeom`, `clampCrop` vont dans `CropPanel.tsx`.
+*   `Avatar.tsx` utilise `badge` et `resolveColor` de `scoring/`.
+*   Le panneau Règles (`RulesPanel`) est ouvert par l'app avec `usePanel()`.
 
 #### 3.4 `eslint.config.js` (Modifier) ; `test/layers.test.ts` (Créer)
 
-*   Règle `import/no-restricted-paths` ; test qui vérifie qu'un import interdit est refusé.
+*   Règle `import/no-restricted-paths` (chemins depuis la racine du dépôt) :
+    *   cible `packages/core/src`, interdit `apps` ;
+    *   cible `apps/game/the-five-crowns/src/scoring`, interdit
+        `apps/game/the-five-crowns/src`, sauf `./scoring` et
+        `./game/scoring-config.ts` ;
+    *   cible `apps/game/the-five-crowns/src`, interdit
+        `apps/game/the-five-crowns/src/scoring`, sauf `./scoring/index.ts`, pour tout
+        fichier hors de `scoring/`.
+*   `layers.test.ts` : `new ESLint().lintText(code, { filePath })` avec un chemin
+    virtuel dans `src/scoring/` et un import interdit → une erreur de cette règle ;
+    même chose avec un import autorisé → aucune. Aucun fichier interdit sur disque.
 
 #### 3.5 Tests : `test/game.test.ts`, `test/actions.test.ts` (Porter)
+
+*   Imports vers `src/scoring/index.ts` ; les assertions de `actions.test.ts` sur
+    `saveSheet` (lignes 62-63) importent `saveSheet` de `src/game/entry.ts` (4.1) : en
+    tranche 3, depuis le relais `src/logic/actions.ts`.
 
 ### Tranche 4 — Le jeu des 5 Rois
 
 #### 4.1 `src/game/rules.ts`, `src/game/entry.ts`, `src/game/colors.ts` (Créer)
 
-*   Repris de `src/logic/rules.ts`, `sheet.ts`, `colors.ts`.
+*   Repris de `src/logic/rules.ts`, `src/logic/sheet.ts` (+ `saveSheet`),
+    `src/logic/colors.ts` (`SUIT_TOKENS` et couleurs de cartes).
 
-#### 4.2 `src/screens/Home.tsx`, `Rules.tsx`, `ScoreEntry.tsx`, `src/screens/game/GameScreen.tsx`, `GameHeader.tsx`, `RoundBanner.tsx`, `RankTab.tsx`, `TableTab.tsx`, `StatsTab.tsx` (Créer, remplacent les fichiers du même rôle)
+#### 4.2 `src/screens/Home.tsx`, `src/screens/Rules.tsx` (Modifier) ; `src/screens/ScoreEntry.tsx`, `src/screens/game/GameScreen.tsx`, `GameHeader.tsx`, `GameMenu.tsx`, `RoundBanner.tsx`, `WinBanner.tsx`, `RankTab.tsx`, `TableTab.tsx`, `StatsTab.tsx` (Créer)
 
-*   Repris de `Home.tsx`, `Rules.tsx`, `Sheet.tsx`, `Game.tsx`.
+*   Repris de `Sheet.tsx` (saisie) et `Game.tsx` (`MenuBox` → `GameMenu.tsx`,
+    `WinBanner` → `WinBanner.tsx`).
 
-#### 4.3 `src/App.tsx`, `src/nav.ts`, `src/store.ts` (Réécrire)
+#### 4.3 `src/App.tsx`, `src/nav.ts`, `src/store.ts` (Modifier)
 
-*   Liste des écrans et parents (table `BACK`), magasin (clé
-    `the-five-crowns.state.v1`), racine : `AppShell` + `ScoringProvider` + écrans +
-    `UpdateBanner`.
+*   `App.tsx` : `AppShell` + écrans. `store.ts` : `read` = `readSettings` (core) +
+    `readScoring` (`scoring/`) + `celeb` ; exporte `normalize(brut)` pour le test.
 
-#### 4.4 Anciens fichiers restants (Supprimer)
+#### 4.4 Supprimer `src/logic/*`, `src/state/*`, `src/ui/theme.ts`, `src/i18n/index.ts`, `src/screens/common.ts`, `src/screens/Game.tsx`, `src/screens/Sheet.tsx`
 
-*   `src/logic/*`, `src/state/*`, `src/screens/common.ts`, `Game.tsx`, `Sheet.tsx`.
+*   Fin des relais et de la façade `useApp()` : chaque écran importe directement de
+    core, `scoring/` et `src/game/`. `test/persist.test.ts` (Porter) importe
+    `normalize` de `src/store.ts`.
 
 #### 4.5 Tests : `test/rules.test.ts`, `test/entry.test.ts` (ex-`sheet.test.ts`) (Porter) ; `test/size.test.ts`, `test/flow.test.tsx` (Créer)
 
-### Tranche 5 — Modèle d'app et documentation
+*   `size.test.ts` : voir « Exigences non fonctionnelles ».
+*   `flow.test.tsx` : créer 3 joueurs depuis « Nouvelle partie » → lancer → saisir une
+    manche (un joueur à 0) → le classement affiche le bon ordre ; une manche sans
+    joueur à 0 est refusée.
 
-#### 5.1 `templates/app/` (Remplir)
+### Tranche 5 — Modèle d'app, comparaison et documentation
 
-*   `app.config.ts` (deux variantes), `package.json`, `index.ts`, `tsconfig.json`,
+#### 5.1 `templates/app/` (Créer)
+
+*   `package.json` (nom `@studio-outlap/template-app`, mêmes dépendances que Les 5 Rois
+    moins photo, recadrage et SVG de cartes), `app.config.ts` (deux variantes,
+    identifiant `com.studio_outlap.templateapp`), `assets/icon.png`,
+    `assets/icon-test.png` (icône neutre), `index.ts`, `tsconfig.json`,
     `src/App.tsx` (`AppShell`, un écran d'accueil, Réglages, À propos),
-    `test/app-config.test.ts`, `README.md` (comment copier et quoi changer).
+    `test/app-config.test.ts`, `README.md`.
+*   `README.md` : copier le dossier, puis changer le nom du paquet, l'identifiant, le
+    nom affiché, la couleur principale, les icônes et, dans `tsconfig.json`, le chemin
+    `extends` (`../../` dans le modèle, `../../../` dans `apps/<type>/<nom>`). Le
+    parcours 4 compte donc ces changements.
 
-#### 5.2 `package.json` racine, `scripts/typecheck.mjs` (Modifier / Créer)
+#### 5.2 `package.json` racine, `package-lock.json`, `scripts/doctor.mjs` (Modifier) ; `scripts/typecheck.mjs` (Créer)
 
-*   `templates/*` ajouté aux `workspaces` (le modèle est installé et testé) ;
-    `typecheck` remplacé par un script qui vérifie automatiquement `packages/*`,
-    `apps/*/*` et `templates/*` ; `@testing-library/react-native` en
-    `devDependencies` (D4). `scripts/list-apps.mjs` inchangé (le modèle n'est jamais
-    construit ni publié).
+*   `templates/*` ajouté aux `workspaces`. `typecheck.mjs` : pour chaque dossier de
+    `packages/*`, `apps/*/*` et `templates/*` qui contient un `tsconfig.json`, lance
+    `tsc --noEmit -p <dossier>` ; échoue si un seul échoue. `doctor.mjs` vérifie aussi
+    `templates/app`. `scripts/list-apps.mjs` inchangé (le modèle n'est jamais construit
+    ni publié).
 
-#### 5.3 `apps/game/the-five-crowns/FONCTIONNALITES.md` (Modifier)
+#### 5.3 `apps/game/the-five-crowns/FONCTIONNALITES.md` (Modifier) ; `docs/designs/captures/the-five-crowns/new/` (Créer)
 
-*   Colonne « vérifié après reconstruction » et type de vérification par ligne.
+*   Mention `· vérif : test | capture | téléphone` à la fin de chaque ligne.
+*   Captures complètes de la reconstruction (`scripts/screens.mjs`), comparées à
+    `…/ref/` ; chaque écart corrigé ou expliqué dans la PR.
 
 ### Plan de vérification
 
-*   **Par tranche :** `npm run check` ; captures web de l'accueil et d'une partie.
-*   **À la fin :** captures complètes comparées aux références ; les 7 tests portés avec
-    leurs valeurs inchangées ; nouveaux tests (`compat`, `strings`, `store`, `nav`,
-    `layers`, `size`, `flow`) ; `npm run doctor`.
-*   **Revue automatique de la PR** (code-review et security-guidance) ; correction de ce
-    qui est important.
-*   **Après la fusion :** build TEST par `build-test.yml` ; le propriétaire déroule les
-    parcours 1 à 3 ; liste des changements et des risques par rapport à la 1.0.2.
+*   **Par tranche :** `npm run check` ; `node scripts/screens.mjs --quick`.
+*   **À la fin :** captures complètes comparées ; les 7 tests portés (`rules`,
+    `sheet` → `entry`, `game`, `actions`, `persist`, `i18n`, `app-config`) avec leurs
+    valeurs inchangées ; nouveaux tests (`compat`, `strings`, `store`, `settings`,
+    `color`, `nav`, `layers`, `size`, `flow`).
+*   **Revue de la PR :** `/code-review` (demandé par le propriétaire pour ce travail,
+    bien que `CLAUDE.md` §7 le classe « non utilisé ») et `/security-review` (exigé par
+    `CLAUDE.md` avant une promotion) ; le plugin `security-guidance` est actif pendant
+    l'écriture. Sont corrigés : tout bogue et tout constat de sécurité ; les remarques
+    de style sont listées dans la PR.
+*   **Après la fusion dans `develop` :** TEST fabriquée par `build-test.yml` ;
+    comparaison avec la 1.0.2 écrite (voir « Livraison ») ; le propriétaire déroule les
+    parcours 1 à 3.
 
 --------------------------------------------------------------------------------
 
