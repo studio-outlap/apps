@@ -325,7 +325,19 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
   Google qui envoie les AAB sur Play. Il ne doit **jamais** être dans un fichier du dépôt.
 - Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token, fichier de compte
-  de service) n'est commité.
+  de service) n'est commité. C'est automatique : `scripts/check-secrets.mjs` contrôle tout ce qui
+  a changé depuis la copie GitHub, commité ou non (fichiers interdits et contenus qui ressemblent
+  à un secret).
+  - Un hook Claude Code (`.claude/settings.json`) le lance avant toute commande de Claude Code
+    qui contient `git` puis `push` (même enchaînée, avec `cd` ou `git -C <dossier>`) et
+    **bloque la commande** si un secret est trouvé, ou si le contrôle est impossible
+    (par prudence : écrire alors le dossier en entier, sans variable).
+  - Vérifié le 09/12/2026 dans de vraies sessions Claude Code, sur une copie de test :
+    push avec secret bloqué, push propre accepté. Historique complet du dépôt analysé
+    le même jour : aucun secret trouvé.
+  - `npm run secrets` le lance à la main ; il fait aussi partie de `npm run check`.
+  - Un push fait hors de Claude Code (depuis un ordinateur) n'est pas contrôlé par ce hook :
+    lancer `npm run secrets` avant.
 
 ### Dépôt public ou privé
 - Le dépôt n'a plus besoin d'être public (les mises à jour passent par Google Play).
@@ -336,13 +348,17 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 ### Qualité et revue de code (gratuit)
 
 **Pendant que Claude Code écrit le code**
-- Plugin officiel `security-guidance` : **à installer** au niveau du projet
-  (`/plugin install security-guidance@claude-plugins-official`, portée « project ») ;
-  constaté le 09/12/2026 qu'il n'avait jamais été installé.
+- Plugin officiel `security-guidance` (marketplace officielle Anthropic) installé au niveau du
+  projet (`.claude/settings.json` ; chargement vérifié le 09/12/2026 dans une nouvelle session
+  sur le web) : alertes pendant l'écriture du code,
+  relecture de sécurité à la fin de chaque tour et à chaque commit. Il lit les règles du projet
+  dans `.claude/claude-security-guidance.md`.
 - Plugin `claude-code-setup` (marketplace officielle Anthropic) installé au niveau du projet :
   il recommande des automatisations pour Claude Code, en lecture seule.
-- Plugin `elephant-goldfish-model` (`egm@egm`, Google, Apache-2.0) installé au niveau du projet :
-  à utiliser pour **concevoir chaque nouvelle app avant de coder** (`/egm:egm-brainstorm` puis
+- egm (Google) : à installer manuellement au début d'une session de conception d'app
+  (`claude plugin marketplace add google/elephant-goldfish-model` puis
+  `claude plugin install egm@egm`), il ne se charge pas automatiquement sur le web.
+  À utiliser pour **concevoir chaque nouvelle app avant de coder** (`/egm:egm-brainstorm` puis
   `/egm:egm-draft`, relecture avec `/egm:egm-review`).
 - Fichier `.claude/claude-security-guidance.md` décrivant les risques propres à ce projet :
   dépôt public (aucun secret, jeton, clé ni fichier de compte de service dans le code ni dans
