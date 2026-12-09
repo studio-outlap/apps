@@ -10,8 +10,8 @@ import {
   ranks,
   standingOrder,
   totals,
-} from '../src/logic/game';
-import type { Game } from '../src/logic/types';
+} from '../src/scoring';
+import type { Game } from '../src/scoring';
 
 const P = (id: string) => ({ id, name: id.toUpperCase(), suit: 0 });
 

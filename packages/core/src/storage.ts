@@ -33,3 +33,20 @@ export async function removeKey(key: string): Promise<void> {
     /* sans effet */
   }
 }
+
+export type ReadResult =
+  { status: 'empty' } | { status: 'ok'; value: unknown } | { status: 'error' };
+
+/**
+ * Lecture qui distingue « rien d'enregistré » d'une lecture ratée (protection D5).
+ * Une lecture impossible ou un contenu illisible (JSON invalide) donnent `error`.
+ */
+export async function readJSON(key: string): Promise<ReadResult> {
+  try {
+    const raw = await AsyncStorage.getItem(key);
+    if (raw === null) return { status: 'empty' };
+    return { status: 'ok', value: JSON.parse(raw) as unknown };
+  } catch {
+    return { status: 'error' };
+  }
+}

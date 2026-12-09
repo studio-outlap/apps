@@ -1,0 +1,12 @@
+{
+  "strings": {
+    "fr": {
+      "home.title": "Modèle",
+      "home.lead": "Point de départ d’une nouvelle app. Remplace cet écran par celui de l’app."
+    },
+    "en": {
+      "home.title": "Template",
+      "home.lead": "Starting point for a new app. Replace this screen with the app's own."
+    }
+  }
+}

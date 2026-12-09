@@ -1,16 +1,20 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useI18n } from './i18n';
+import { useStyle } from './style';
 import { commit, isTest } from './variant';
-import type { Theme } from './theme';
 
 /** Bandeau discret affiché uniquement dans la variante TEST. */
-export function TestBanner({ theme }: { theme: Theme }) {
+export function TestBanner() {
+  const { pal } = useStyle();
+  const { t } = useI18n();
   if (!isTest()) return null;
   const sha = commit();
   return (
-    <View style={[styles.bar, { backgroundColor: theme.accentInk }]}>
-      <Text style={[styles.txt, { color: theme.bg }]} numberOfLines={1}>
-        Version de test{sha ? ` · ${sha}` : ''}
+    <View style={[styles.bar, { backgroundColor: pal.accentInk }]}>
+      <Text style={[styles.txt, { color: pal.bg }]} numberOfLines={1}>
+        {t('about.test')}
+        {sha ? ` · ${sha}` : ''}
       </Text>
     </View>
   );

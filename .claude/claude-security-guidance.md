@@ -35,10 +35,9 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
   pas d'installation de paquet, pas de code téléchargé et exécuté.
 - La permission `REQUEST_INSTALL_PACKAGES` est **interdite** dans nos apps (Google la réserve
   aux apps dont le rôle principal est d'installer d'autres apps).
-- **Temporaire** : l'ancien module de mise à jour par GitHub (`packages/core`, `update.ts`)
-  est encore dans le code et sera supprimé, avec la permission, dans la première version envoyée
-  sur Google Play. D'ici là, il ne trouve plus aucun APK dans les releases et ne propose donc
-  plus rien. Ne pas l'étendre ni le réutiliser.
+- L'ancien module de mise à jour par GitHub a été retiré le 09/12/2026, et la permission est
+  bloquée (`blockedPermissions` dans `app.config.ts`, vérifié par un test). Ne jamais le
+  réintroduire.
 
 ## 3. Les workflows GitHub Actions
 

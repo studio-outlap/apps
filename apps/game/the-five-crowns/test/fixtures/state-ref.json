@@ -1,0 +1,270 @@
+{
+  "roster": [
+    {
+      "id": "r1",
+      "name": "Léa",
+      "suit": 0,
+      "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "color": "--s-spade"
+    },
+    {
+      "id": "r2",
+      "name": "Hugo",
+      "suit": 1,
+      "photo": null,
+      "color": "#2a9d8f"
+    },
+    {
+      "id": "r3",
+      "name": "Zoé",
+      "suit": 2,
+      "photo": null,
+      "color": "--x-pink"
+    },
+    {
+      "id": "r4",
+      "name": "Malo",
+      "suit": 3
+    },
+    {
+      "id": "r5",
+      "name": "Inès",
+      "suit": 4
+    }
+  ],
+  "games": [
+    {
+      "id": "g8",
+      "t": 1796155200000,
+      "title": "Dimanche",
+      "players": [
+        {
+          "id": "r1",
+          "name": "Léa",
+          "suit": 0,
+          "color": "--s-spade",
+          "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        },
+        {
+          "id": "r2",
+          "name": "Hugo",
+          "suit": 1,
+          "color": "#2a9d8f",
+          "photo": null
+        },
+        {
+          "id": "r3",
+          "name": "Zoé",
+          "suit": 2,
+          "color": "--x-pink",
+          "photo": null
+        },
+        {
+          "id": "r4",
+          "name": "Malo",
+          "suit": 3,
+          "color": null,
+          "photo": null
+        }
+      ],
+      "rounds": [
+        [0, 5, 6, 7],
+        [5, 0, 7, 8],
+        [6, 7, 0, 9],
+        [7, 8, 9, 0],
+        [0, 9, 10, 11],
+        [9, 0, 11, 4],
+        [10, 11, 0, 5],
+        [11, 4, 5, 0],
+        [0, 5, 6, 7],
+        [5, 0, 7, 8],
+        [6, 7, 0, 9]
+      ],
+      "detail": [
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []],
+        [[], [], [], []]
+      ]
+    },
+    {
+      "id": "g9",
+      "t": 1796241600000,
+      "title": "",
+      "players": [
+        {
+          "id": "r1",
+          "name": "Léa",
+          "suit": 0,
+          "color": "--s-spade",
+          "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        },
+        {
+          "id": "r2",
+          "name": "Hugo",
+          "suit": 1,
+          "color": "#2a9d8f",
+          "photo": null
+        },
+        {
+          "id": "r5",
+          "name": "Inès",
+          "suit": 4,
+          "color": null,
+          "photo": null
+        }
+      ],
+      "rounds": [
+        [5, 0, 7],
+        [6, 7, 0],
+        [0, 8, 9],
+        [8, 0, 10],
+        [9, 10, 0],
+        [0, 11, 4],
+        [11, 0, 5],
+        [4, 5, 0],
+        [0, 6, 7],
+        [6, 0, 8],
+        [7, 8, 0]
+      ],
+      "detail": [
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []]
+      ]
+    },
+    {
+      "id": "g10",
+      "t": 1796328000000,
+      "title": "Courte",
+      "players": [
+        {
+          "id": "r3",
+          "name": "Zoé",
+          "suit": 2,
+          "color": "--x-pink",
+          "photo": null
+        },
+        {
+          "id": "r4",
+          "name": "Malo",
+          "suit": 3,
+          "color": null,
+          "photo": null
+        },
+        {
+          "id": "r5",
+          "name": "Inès",
+          "suit": 4,
+          "color": null,
+          "photo": null
+        }
+      ],
+      "rounds": [
+        [0, 5, 6],
+        [5, 0, 7],
+        [6, 7, 0],
+        [0, 8, 9]
+      ],
+      "detail": [
+        [[], [], []],
+        [[], [], []],
+        [[], [], []],
+        [[], [], []]
+      ],
+      "ended": true
+    },
+    {
+      "id": "g11",
+      "t": 1796414400000,
+      "title": "En cours",
+      "players": [
+        {
+          "id": "r1",
+          "name": "Léa",
+          "suit": 0,
+          "color": "--s-spade",
+          "photo": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+        },
+        {
+          "id": "r2",
+          "name": "Hugo",
+          "suit": 1,
+          "color": "#2a9d8f",
+          "photo": null
+        },
+        {
+          "id": "r3",
+          "name": "Zoé",
+          "suit": 2,
+          "color": "--x-pink",
+          "photo": null
+        },
+        {
+          "id": "r4",
+          "name": "Malo",
+          "suit": 3,
+          "color": null,
+          "photo": null
+        },
+        {
+          "id": "r5",
+          "name": "Inès",
+          "suit": 4,
+          "color": null,
+          "photo": null
+        }
+      ],
+      "rounds": [
+        [0, 5, 6, 7, 8],
+        [5, 0, 7, 8, 9],
+        [6, 7, 0, 9, 10],
+        [7, 8, 9, 0, 11],
+        [0, 18, 50, 9, 9]
+      ],
+      "detail": [
+        [[], [], [], [], []],
+        [[], [], [], [], []],
+        [[], [], [], [], []],
+        [[], [], [], [], []],
+        [[], [5, 13], [50], [], []]
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "id": "q6",
+      "name": "Famille",
+      "ids": ["r1", "r2", "r3", "r4"]
+    },
+    {
+      "id": "q7",
+      "name": "Groupe 2",
+      "ids": ["r2", "r5"]
+    }
+  ],
+  "activeId": "g11",
+  "n": 12,
+  "recent": ["#2a9d8f"],
+  "theme": "dark",
+  "fs": "large",
+  "awake": true,
+  "vib": false,
+  "celeb": false,
+  "lang": "de"
+}

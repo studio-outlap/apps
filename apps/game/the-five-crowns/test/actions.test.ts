@@ -1,8 +1,6 @@
-import * as A from '../src/logic/actions';
-import { emptyState } from '../src/logic/types';
-import { newSheet, typeRow, zeroRow } from '../src/logic/sheet';
-
-const token = (i: number) => ['--s-spade', '--s-club', '--s-diamond', '--s-heart', '--s-star'][i]!;
+import * as A from '../src/scoring';
+import { saveSheet, newSheet, typeRow, zeroRow } from '../src/game/entry';
+import { emptyData as emptyState } from '../src/store';
 
 function withPlayers(...names: string[]) {
   let s = emptyState();
@@ -40,7 +38,7 @@ describe('modifications des données', () => {
     expect(s.roster[0]!.name).toBe('Léonie');
     expect(s.games[0]!.players[0]!.name).toBe('Léonie');
     expect(s.recent).toEqual(['#123456']);
-    const d = A.newPlayerDraft(s, token);
+    const d = A.newPlayerDraft(s);
     expect(d).toEqual({ id: null, name: '', suit: 2, color: '--s-diamond', photo: null });
   });
 
@@ -60,14 +58,23 @@ describe('modifications des données', () => {
     const id = s.activeId!;
     expect(A.findGame(s, id)!.title).toBe('Soirée');
     const sheet = zeroRow(typeRow(newSheet(A.findGame(s, id)!), 0, '20'), 1);
-    s = A.saveSheet(s, id, sheet)!;
+    s = saveSheet(s, id, sheet)!;
     expect(A.findGame(s, id)!.rounds).toEqual([[20, 0]]);
     s = A.endGameNow(s, id);
     const { state, undone } = A.undoLastRound(s, id);
     expect(A.findGame(state, id)!.rounds).toEqual([]);
     expect(A.findGame(state, id)!.ended).toBe(false);
+    expect(undone!.ended).toBe(true);
+    // Une manche saisie après l'annulation : « Rétablir » ne fait plus rien.
+    const other = saveSheet(
+      state,
+      id,
+      zeroRow(typeRow(newSheet(A.findGame(state, id)!), 0, '5'), 1),
+    )!;
+    expect(A.redoRound(other, undone!)).toBe(other);
     s = A.redoRound(state, undone!);
     expect(A.findGame(s, id)!.rounds).toEqual([[20, 0]]);
+    expect(A.findGame(s, id)!.ended).toBe(true);
     s = A.savePlayer(s, { id: 'r1', name: 'Alice', suit: 0, color: '--x-pink', photo: null });
     s = A.rematch(s, id, 2000);
     expect(s.activeId).not.toBe(id);

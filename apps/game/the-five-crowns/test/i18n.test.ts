@@ -1,4 +1,16 @@
-import { detectLang, LANGS, pluralSuffix, translator } from '../src/i18n';
+import {
+  detectLang,
+  LANGS,
+  makeTranslator,
+  mergeStrings,
+  pluralSuffix,
+  type Lang,
+} from '@studio-outlap/core';
+import { GAME_STRINGS, withWilds } from '../src/game/i18n';
+import { SCORING_STRINGS } from '../src/scoring';
+
+const ALL = mergeStrings(SCORING_STRINGS, GAME_STRINGS);
+const translator = (lang: Lang) => withWilds(makeTranslator(ALL, lang));
 
 describe('traductions (reprises de la v71)', () => {
   it('propose les 8 langues dans le même ordre', () => {

@@ -1,16 +1,28 @@
 /** Règles et cartes : écran depuis l'accueil, panneau depuis une partie (rulesView / drawRules). */
 import React from 'react';
+import {
+  Btn,
+  Card,
+  mix,
+  Panel,
+  Screen,
+  SecHead,
+  Seg,
+  TopBar,
+  Txt,
+  useNav,
+  useStyle,
+} from '@studio-outlap/core';
+import { WILDS } from '../game/rules';
+import { SUIT_GLYPHS, SUIT_TOKENS } from '../game/colors';
+import { SuitIcon } from '../game/SuitIcon';
+import { useGameI18n } from '../game/i18n';
+import { type RulesTab, useGameUi } from '../game/gameUi';
 import { View } from 'react-native';
-import { SUIT_GLYPHS } from '../logic/colors';
-import { WILDS } from '../logic/rules';
-import { useApp } from '../state/AppState';
-import { useNav, type RulesTab } from '../state/Nav';
-import { SuitIcon, Btn, Card, SecHead, Seg, TopBar, Txt } from '../ui/kit';
-import { Panel, Screen } from '../ui/layout';
-import { mix, SUIT_TOKENS } from '../ui/theme';
+import type { View as Route } from '../nav';
 
 export function RulesContent({ tab, onTab }: { tab: RulesTab; onTab: (t: RulesTab) => void }) {
-  const { tr } = useApp();
+  const tr = useGameI18n();
   return (
     <View>
       <Seg
@@ -27,7 +39,8 @@ export function RulesContent({ tab, onTab }: { tab: RulesTab; onTab: (t: RulesTa
 }
 
 function RulesList() {
-  const { tr, pal } = useApp();
+  const { pal } = useStyle();
+  const tr = useGameI18n();
   const items: [string, string][] = [
     ['⚑', 'rl.goal'],
     ['3', 'rl.deal'],
@@ -72,7 +85,8 @@ function RulesList() {
 }
 
 function CardsTab() {
-  const { tr, pal } = useApp();
+  const { pal } = useStyle();
+  const tr = useGameI18n();
   const { t } = tr;
   const memo: [string, string][] = [
     ['3–10', t('cards.face')],
@@ -236,19 +250,20 @@ function CardsTab() {
 }
 
 export function RulesScreen() {
-  const { tr } = useApp();
-  const { ui, setUi, go } = useNav();
+  const tr = useGameI18n();
+  const { go } = useNav<Route>();
+  const { rtab, setRtab } = useGameUi();
   return (
     <Screen>
       <TopBar onBack={() => go('home')} backLabel={tr.t('back')} title={tr.t('home.rc')} />
-      <RulesContent tab={ui.rtab} onTab={(rtab) => setUi((u) => ({ ...u, rtab }))} />
+      <RulesContent tab={rtab} onTab={setRtab} />
     </Screen>
   );
 }
 
 export function RulesPanel({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { tr } = useApp();
-  const { ui, setUi } = useNav();
+  const tr = useGameI18n();
+  const { rtab, setRtab } = useGameUi();
   return (
     <Panel
       visible={visible}
@@ -257,7 +272,7 @@ export function RulesPanel({ visible, onClose }: { visible: boolean; onClose: ()
       bodyStyle={{ paddingHorizontal: 18, paddingTop: 0, paddingBottom: 12 }}
       footer={<Btn label={tr.t('close')} onPress={onClose} />}
     >
-      <RulesContent tab={ui.rtab} onTab={(rtab) => setUi((u) => ({ ...u, rtab }))} />
+      <RulesContent tab={rtab} onTab={setRtab} />
     </Panel>
   );
 }
