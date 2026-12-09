@@ -1,7 +1,8 @@
 # Les 5 Rois — reconstruction et base commune des compteurs de points
 
 *   **Auteur :** Claude (pour Studio Outlap)
-*   **Statut :** En revue, version 4 (après les étapes 8 et 9 de la revue egm). Les remarques des relecteurs sont dans
+*   **Statut :** Validé, version 4. Décisions du propriétaire du 09/12/2026 : D1 A,
+    D2 A, D3 A, D4 A, D5 A, D6 B, D7 A, D8 A (toutes les recommandations). Les remarques des relecteurs sont dans
     [`reviews/the-five-crowns/`](reviews/the-five-crowns/).
 *   **Date :** 2026-12-09
 *   **Référence :** Les 5 Rois **TEST n°13** (commit `9a105ff`), testée sur téléphone
@@ -590,8 +591,8 @@ D8 = A.
 
 ## Plan d'implémentation détaillé (Detailed Implementation Plan)
 
-Écrit pour les recommandations : D1 A, D2 A, D3 A, D4 A, D5 A, D6 B, D7 A, D8 A. Si le
-propriétaire choisit autrement, ce plan est mis à jour avant de coder. Aucun code n'est
+Écrit pour les choix du propriétaire (09/12/2026) : D1 A, D2 A, D3 A, D4 A, D5 A, D6 B,
+D7 A, D8 A. Aucun code n'est
 écrit dans ce document ; les signatures ci-dessous fixent les interfaces.
 
 **Conventions.**
