@@ -55,7 +55,8 @@ function fauxGoogle(etat: Etat, opts: Opts = {}) {
         return send(200, {
           releases: (etat.tracks[v[2]!] ?? []).map((r) => ({
             releaseName: r.name,
-            versionCodes: r.versionCodes,
+            // Comme Google : les numéros dans activeArtifacts, pas dans versionCodes.
+            activeArtifacts: (r.versionCodes ?? []).map((c) => ({ versionCode: Number(c) })),
             releaseLifecycleState: 'IN_REVIEW',
           })),
         });

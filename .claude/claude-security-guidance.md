@@ -63,7 +63,7 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
 - Actions épinglées par SHA complet (avec la version en commentaire), en particulier
   `r0adkll/upload-google-play` et `google-github-actions/auth`, qui touchent à l'accès Google.
 - `id-token: write` seulement dans les jobs qui parlent à Google (`play` et `prod-test` de
-  `build-test.yml`, `fiches` de `play-listing.yml`), jamais au niveau du workflow ni dans un job qui exécute
+  `build-test.yml`, `fiches` et `etat` de `play-listing.yml`), jamais au niveau du workflow ni dans un job qui exécute
   des commandes venues d'ailleurs (un test le vérifie).
 - L'envoi vers Google Play depuis `develop` seulement (jamais sur un événement déclenchable par
   un tiers : `pull_request`, `issue_comment` d'un autre auteur…). DEV : sur un push, piste
