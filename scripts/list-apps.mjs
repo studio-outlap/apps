@@ -39,7 +39,7 @@ function displayNameOf(dir) {
 // changent pas l'app et ne demandent donc pas de nouvelle version TEST.
 const FICHES_SEULEMENT = [
   /^apps\/[^/]+\/[^/]+\/play-store\//,
-  /^scripts\/play-(listing|store-images)\.mjs$/,
+  /^scripts\/play-(listing|store-images|etat)\.mjs$/,
   /^\.github\/workflows\/play-listing\.yml$/,
 ];
 

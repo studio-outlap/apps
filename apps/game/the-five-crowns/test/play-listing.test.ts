@@ -443,7 +443,7 @@ describe('Accès à Google sans clé (Workload Identity Federation)', () => {
 
   it.each([
     ['build-test.yml', ['play', 'prod-test']],
-    ['play-listing.yml', ['fiches']],
+    ['play-listing.yml', ['fiches', 'etat']],
   ])('%s : aucune clé JSON, id-token seulement dans les jobs %j', (nom, avecJeton) => {
     const texte = wf(nom);
     expect(texte).not.toContain('PLAY_SERVICE_ACCOUNT_JSON');
@@ -527,8 +527,15 @@ describe('Accès à Google sans clé (Workload Identity Federation)', () => {
     expect(plan({ ...prod, ENVOI_PROD: 'oui', IN_CONFIRMATION: PROD }).out).toContain(
       'travaux=prod:envoi',
     );
+    // Contrôle de l'état (lecture seule) : aucune fiche, seulement le job « etat ».
+    const etat = plan({ ...main, IN_VARIANTE: 'prod', IN_MODE: 'etat' });
+    expect(etat.code).toBe(0);
+    expect(etat.out).toContain('etat=oui');
+    expect(etat.out).toContain('ok=non');
+    expect(etat.out).not.toContain('travaux=');
     // Hors develop : refusé.
     expect(plan({ ...push, REF: 'refs/heads/main' }).code).toBe(1);
+    expect(plan({ ...main, IN_MODE: 'etat', REF: 'refs/heads/main' }).code).toBe(1);
   });
 
   it('le script Cloud Shell limite l’accès au dépôt, à develop et aux deux workflows', () => {
