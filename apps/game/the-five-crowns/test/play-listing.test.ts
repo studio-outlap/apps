@@ -31,7 +31,12 @@ type Fiche = {
 };
 
 /** Faux Google Play : fiches validées, modifications ouvertes, compteur d'écritures. */
-type Options = { commitSansExamen?: boolean; base64?: boolean; crlf?: boolean };
+type Options = {
+  commitSansExamen?: boolean;
+  commitRefuse?: boolean;
+  base64?: boolean;
+  crlf?: boolean;
+};
 function fauxGoogle(apps: Record<string, Fiche>, opts: Options = {}) {
   const edits = new Map<string, { pkg: string; fiche: Fiche }>();
   const journal: string[] = [];
@@ -67,6 +72,7 @@ function fauxGoogle(apps: Record<string, Fiche>, opts: Options = {}) {
       const [, id, commit, lang, type] = e;
       const f = edit.fiche;
       if (commit) {
+        if (opts.commitRefuse) return err(403, 'The caller does not have permission');
         if (opts.commitSansExamen && url.searchParams.get('changesNotSentForReview') !== 'true') {
           return err(400, 'Please set the query parameter changesNotSentForReview to true.');
         }
@@ -295,6 +301,36 @@ describe('envoi des fiches Play Store', () => {
       expect(r.out).toContain('Package not found');
       expect(r.out).toContain('compte de service pas invité sur cette app');
     });
+  });
+
+  it('refus 403 : droits de test conseillés, jamais la production sur la PROD', async () => {
+    const apps = { [DEV]: vide(), [PROD]: vide() };
+    await avec(
+      apps,
+      async (env) => {
+        const envoi = (v: string) => [
+          '--app',
+          'the-five-crowns',
+          '--variante',
+          v,
+          '--mode',
+          'envoi',
+        ];
+        const dev = await lancer(envoi('dev'), env);
+        expect(dev.code).toBe(1);
+        expect(dev.out).toContain('The caller does not have permission');
+        expect(dev.out).toContain('« Publier des applications dans les canaux de test » et');
+        expect(dev.out).not.toContain('production');
+
+        const prod = await lancer(envoi('prod'), { ...env, PLAY_FICHES_PROD_ENVOI: 'oui' });
+        expect(prod.code).toBe(1);
+        expect(prod.out).toContain('« Publier des applications dans les canaux de test » et');
+        expect(prod.out).toContain('ne coche JAMAIS « Publier des applications en production »');
+        // Rien n'a été écrit.
+        expect(apps[PROD]).toEqual(vide());
+      },
+      { commitRefuse: true },
+    );
   });
 
   it('valide sans envoi à l’examen quand Google le demande, et le dit', async () => {
