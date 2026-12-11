@@ -32,6 +32,14 @@ describe('identifiant de package', () => {
   });
 });
 
+describe('nom affiché', () => {
+  it('PROD : Les 5 Rois ; DEV : The Five Crowns DEV (comme sa fiche Google Play)', () => {
+    expect(loadConfig('prod').name).toBe('Les 5 Rois');
+    expect(loadConfig('test').name).toBe('The Five Crowns DEV');
+    expect(loadConfig('test').extra?.displayName).toBe('The Five Crowns DEV');
+  });
+});
+
 describe('permissions (Google Play)', () => {
   it("n'installe jamais de paquet : les mises à jour passent par Google Play", () => {
     for (const variant of ['prod', 'test'] as const) {

@@ -3,12 +3,14 @@ import { withGradleProperties, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * Configuration de l'app. Une seule base de code, deux variantes :
- *   APP_VARIANT=test  -> « Les 5 Rois TEST », identifiant …thefivecrowns.test
+ *   APP_VARIANT=test  -> « The Five Crowns DEV », identifiant …thefivecrowns.test
  *   APP_VARIANT=prod  -> « Les 5 Rois »,      identifiant …thefivecrowns
  * Les deux s'installent côte à côte et leurs données sont séparées.
  */
 const APP_SLUG = 'the-five-crowns';
 const DISPLAY_NAME = 'Les 5 Rois';
+// Nom de la variante DEV (décision du propriétaire du 11/12/2026), comme sa fiche Google Play.
+const DEV_DISPLAY_NAME = 'The Five Crowns DEV';
 // Android interdit le tiret dans un identifiant : « studio_outlap » avec un tiret bas.
 const PACKAGE = 'com.studio_outlap.thefivecrowns';
 
@@ -35,7 +37,7 @@ const withPhoneArchitectures: ConfigPlugin = (cfg) =>
   });
 
 const config: ExpoConfig = {
-  name: isTest ? `${DISPLAY_NAME} TEST` : DISPLAY_NAME,
+  name: isTest ? DEV_DISPLAY_NAME : DISPLAY_NAME,
   slug: APP_SLUG,
   version,
   orientation: 'portrait',
@@ -74,7 +76,7 @@ const config: ExpoConfig = {
   extra: {
     variant: isTest ? 'test' : 'prod',
     appSlug: APP_SLUG,
-    displayName: DISPLAY_NAME,
+    displayName: isTest ? DEV_DISPLAY_NAME : DISPLAY_NAME,
     commit,
     repo: 'studio-outlap/apps',
   },

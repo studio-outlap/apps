@@ -1,7 +1,12 @@
 name: Build TEST
 
-# Chaque push sur develop fabrique une version TEST des apps concernées,
+# Chaque push sur develop fabrique une version TEST (DEV) des apps concernées,
 # la signe, la publie en pre-release et ouvre une fiche de validation.
+#
+# Google Play (CLAUDE.md §6) : en plus de l'APK, un AAB signé avec la clé d'envoi
+# (upload key) est fabriqué dès que ses secrets existent, puis envoyé sur la piste
+# « internal » de la fiche DEV (com.studio_outlap.<nomapp>.test) quand la variable PLAY_DEV_ENVOI vaut « oui ».
+# L'APK sera retiré quand l'envoi vers Play fonctionnera.
 on:
   push:
     branches: [develop]
@@ -63,7 +68,11 @@ jobs:
         app: ${{ fromJson(needs.detecter.outputs.apps) }}
     env:
       APP_VARIANT: test
+      # versionCode = numéro de la version TEST : il augmente à chaque build (Google Play
+      # refuse un versionCode déjà utilisé).
       ANDROID_VERSION_CODE: ${{ github.run_number }}
+      # Nom de la clé dans le fichier de la clé d'envoi (scripts/creer-cle-envoi.sh).
+      PLAY_UPLOAD_KEY_ALIAS: studio-outlap-upload
       GIT_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,9 +145,115 @@ jobs:
           echo "Signature vérifiée."
           cp "$APK" "${{ github.workspace }}/${{ matrix.app.slug }}-test-${{ github.run_number }}.apk"
 
+      # ---------- Google Play : AAB signé avec la clé d'envoi ----------
+      - name: Clé d'envoi Google Play présente ?
+        id: cle
+        env:
+          UP_KS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          UP_PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$UP_KS" ] && [ -n "$UP_PW" ]; then
+            echo "ok=oui" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            echo "::notice::Pas encore de clé d'envoi Google Play (secrets PLAY_UPLOAD_KEYSTORE_BASE64 et PLAY_UPLOAD_KEYSTORE_PASSWORD) : AAB non fabriqué."
+          fi
+
+      - name: Compiler l'AAB (clé d'envoi)
+        if: steps.cle.outputs.ok == 'oui'
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+          UP_KS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          UP_PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$UP_KS" | base64 -d > app/upload.jks
+          # Même compilation, autre clé : on remplace les 3 propriétés de signature.
+          grep -v '^STUDIO_OUTLAP_' gradle.properties > gradle.properties.tmp
+          mv gradle.properties.tmp gradle.properties
+          {
+            echo ""
+            echo "STUDIO_OUTLAP_STORE_FILE=upload.jks"
+            echo "STUDIO_OUTLAP_STORE_PASSWORD=$UP_PW"
+            echo "STUDIO_OUTLAP_KEY_ALIAS=${{ env.PLAY_UPLOAD_KEY_ALIAS }}"
+          } >> gradle.properties
+          ./gradlew bundleRelease --no-daemon -q
+
+      - name: Vérifier l'AAB
+        if: steps.cle.outputs.ok == 'oui'
+        id: aab
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          ATTENDU: ${{ vars.PLAY_UPLOAD_KEY_SHA256 }}
+          SLUG: ${{ matrix.app.slug }}
+        run: |
+          AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -1)
+          if [ -z "$AAB" ]; then echo "::error::Aucun AAB produit."; exit 1; fi
+          EMPREINTE=$(keytool -printcert -jarfile "$AAB" | grep -i "SHA256:" | head -1 | sed 's/.*SHA256: *//' | tr -d ': ' | tr 'a-z' 'A-Z')
+          if [ -z "$EMPREINTE" ]; then echo "::error::L'AAB n'est pas signé."; exit 1; fi
+          echo "Empreinte SHA-256 de la clé d'envoi : $EMPREINTE"
+          if [ -n "$ATTENDU" ] && [ "$EMPREINTE" != "$(echo "$ATTENDU" | tr -d ': ' | tr 'a-z' 'A-Z')" ]; then
+            echo "::error::L'AAB n'est pas signé avec la clé d'envoi attendue (variable PLAY_UPLOAD_KEY_SHA256)."
+            exit 1
+          fi
+          # Le paquet réellement compilé (com.studio_outlap.<nomapp>.test) : c'est la fiche visée.
+          PKG=$(grep -m1 "applicationId" app/build.gradle | sed -E "s/.*applicationId[ ]+['\"]([^'\"]+)['\"].*/\1/")
+          case "$PKG" in
+            com.studio_outlap.*.test) ;;
+            *) echo "::error::Identifiant inattendu pour la variante DEV : $PKG"; exit 1 ;;
+          esac
+          echo "package=$PKG" >> "$GITHUB_OUTPUT"
+          F="${{ github.workspace }}/$SLUG-dev-${{ github.run_number }}.aab"
+          cp "$AAB" "$F"
+          echo "fichier=$F" >> "$GITHUB_OUTPUT"
+
       - name: Nettoyer la clé
         if: always()
-        run: rm -f "${{ matrix.app.dir }}/android/app/studio-outlap.jks"
+        run: rm -f "${{ matrix.app.dir }}/android/app/studio-outlap.jks" "${{ matrix.app.dir }}/android/app/upload.jks"
+
+      # L'AAB reste téléchargeable 7 jours (connexion GitHub) : il sert au tout premier envoi,
+      # fait à la main dans la Play Console (Google refuse le 1er envoi par l'API).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.cle.outputs.ok == 'oui'
+        with:
+          name: ${{ matrix.app.slug }}-dev-${{ github.run_number }}-aab
+          path: ${{ steps.aab.outputs.fichier }}
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Envoi vers Google Play activé ?
+        id: play
+        if: steps.cle.outputs.ok == 'oui'
+        env:
+          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          ENVOI: ${{ vars.PLAY_DEV_ENVOI }}
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$ENVOI" != "oui" ]; then
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            echo "::notice::Envoi vers Google Play désactivé (variable PLAY_DEV_ENVOI différente de « oui »)."
+          elif [ -z "$SA" ]; then
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            echo "::error::PLAY_DEV_ENVOI vaut « oui » mais le secret PLAY_SERVICE_ACCOUNT_JSON est absent."
+            exit 1
+          elif [ "$REF" != "refs/heads/develop" ]; then
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            echo "::notice::Envoi vers Google Play seulement depuis develop (ici : $REF)."
+          else
+            echo "ok=oui" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Piste « internal » de la fiche DEV uniquement : jamais de production depuis ce workflow.
+      - name: Envoyer sur Google Play (test interne DEV)
+        if: steps.play.outputs.ok == 'oui'
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: ${{ steps.aab.outputs.package }}
+          releaseFiles: ${{ steps.aab.outputs.fichier }}
+          releaseName: TEST n°${{ github.run_number }}
+          tracks: internal
+          status: ${{ vars.PLAY_DEV_STATUT || 'completed' }}
 
       # Plus d'APK public dans les releases (décision du 09/12/2026 : distribution par Google Play).
       # En attendant Play, l'APK de test reste téléchargeable 7 jours dans l'onglet Actions
@@ -255,7 +370,7 @@ jobs:
           if [ "$RES_VERIF" = "failure" ]; then
             RAISON="les contrôles qualité (lint, format, types, tests, expo-doctor) ont échoué"
           else
-            RAISON="la fabrication ou la signature de l'APK a échoué"
+            RAISON="la fabrication, la signature (APK ou AAB) ou l’envoi vers Google Play a échoué"
           fi
           LIEN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           CORPS="🔴 **Rien n'a été publié.** Le build TEST a échoué : $RAISON.

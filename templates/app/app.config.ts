@@ -3,7 +3,7 @@ import { withGradleProperties, type ConfigPlugin } from 'expo/config-plugins';
 
 /**
  * Configuration de l'app. Une seule base de code, deux variantes :
- *   APP_VARIANT=test  -> « <Nom affiché> TEST », identifiant …<nomapp>.test
+ *   APP_VARIANT=test  -> « <Nom DEV> » (DEV_DISPLAY_NAME), identifiant …<nomapp>.test
  *   APP_VARIANT=prod  -> « <Nom affiché> »,      identifiant …<nomapp>
  * Les deux s'installent côte à côte et leurs données sont séparées.
  *
@@ -12,6 +12,8 @@ import { withGradleProperties, type ConfigPlugin } from 'expo/config-plugins';
  */
 const APP_SLUG = 'template-app';
 const DISPLAY_NAME = 'Modèle';
+// Nom de la variante DEV : le même que sa fiche Google Play (test interne).
+const DEV_DISPLAY_NAME = 'Template DEV';
 // Android interdit le tiret dans un identifiant : « studio_outlap » avec un tiret bas.
 const PACKAGE = 'com.studio_outlap.templateapp';
 
@@ -38,7 +40,7 @@ const withPhoneArchitectures: ConfigPlugin = (cfg) =>
   });
 
 const config: ExpoConfig = {
-  name: isTest ? `${DISPLAY_NAME} TEST` : DISPLAY_NAME,
+  name: isTest ? DEV_DISPLAY_NAME : DISPLAY_NAME,
   slug: APP_SLUG,
   version,
   orientation: 'portrait',
@@ -64,7 +66,7 @@ const config: ExpoConfig = {
   extra: {
     variant: isTest ? 'test' : 'prod',
     appSlug: APP_SLUG,
-    displayName: DISPLAY_NAME,
+    displayName: isTest ? DEV_DISPLAY_NAME : DISPLAY_NAME,
     commit,
     repo: 'studio-outlap/apps',
   },

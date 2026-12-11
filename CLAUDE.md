@@ -121,12 +121,12 @@ Chaque app existe en deux variantes, construites à partir du même code
 | | PROD (famille) | TEST (propriétaire uniquement) |
 |---|---|---|
 | Identifiant de package | `com.studio_outlap.<nomapp>` | `com.studio_outlap.<nomapp>.test` |
-| Nom affiché | `Les 5 Rois` | `Les 5 Rois TEST` |
+| Nom affiché | `Les 5 Rois` | `The Five Crowns DEV` (`DEV_DISPLAY_NAME`, le même nom que la fiche Play DEV ; décision du 11/12/2026) |
 | Icône | normale | même icône avec un bandeau « TEST » bien visible |
 | Bandeau dans l'app | aucun | bandeau discret « Version de test · <commit> » |
 | Préfixe de tag | `<nom-app>-v` (ex. `the-five-crowns-v1.2.0`) | `<nom-app>-test-` (ex. `the-five-crowns-test-42`) |
 | Type de release GitHub (journal, sans fichier) | release normale | **pre-release** |
-| Google Play | fiche `com.studio_outlap.<nomapp>`, **test fermé** du groupe PROD | fiche distincte `com.studio_outlap.<nomapp>.test`, **test interne** du groupe DEV |
+| Google Play | fiche « The Five Crowns » `com.studio_outlap.<nomapp>`, **test fermé** du groupe PROD | fiche distincte « The Five Crowns DEV » `com.studio_outlap.<nomapp>.test`, **test interne** du groupe DEV, envoi automatique |
 | Testeurs | `<nom-app>@studio-outlap.com` | `<nom-app>-dev@studio-outlap.com` |
 
 - Les deux variantes s'installent **côte à côte** sur le même téléphone (identifiants différents).
@@ -153,15 +153,20 @@ Chaque app existe en deux variantes, construites à partir du même code
 
 ## 6. Compilation et publication (GitHub Actions)
 
-> ⚠️ **État réel au 09/12/2026 — à lire avant tout :**
-> - `build-test.yml` existe et fonctionne : il fabrique la variante TEST à chaque push sur `develop`.
->   Il **ne joint plus d'APK** aux pre-releases (journal seulement). En attendant Google Play,
->   l'APK de test reste téléchargeable 7 jours dans l'onglet Actions (connexion GitHub nécessaire),
->   pour que le propriétaire puisse tester.
+> ⚠️ **État réel au 11/12/2026 — à lire avant tout :**
+> - `build-test.yml` fabrique la variante DEV à chaque push sur `develop` :
+>   - l'**APK** (clé `studio-outlap`), téléchargeable 7 jours dans l'onglet Actions. **Provisoire** :
+>     ces étapes seront supprimées dès que l'envoi vers Play aura fonctionné une fois ;
+>   - l'**AAB** signé avec la **clé d'envoi**, dès que les secrets `PLAY_UPLOAD_KEYSTORE_*` existent
+>     (sinon simple avis, le build continue), téléchargeable 7 jours dans l'onglet Actions ;
+>   - l'**envoi sur Google Play**, piste `internal` de la fiche DEV uniquement, quand la variable
+>     `PLAY_DEV_ENVOI` vaut `oui` (désactivé tant qu'elle n'existe pas).
+> - Google refuse le **tout premier envoi** d'une app par l'API : le premier AAB de chaque fiche
+>   est envoyé **à la main** dans la Play Console (voir section 12), les suivants par le workflow.
 > - `promote-prod.yml` (`/valider`) est **arrêté** : il ne publie plus rien et répond seulement
 >   sur la fiche que la mise en prod est suspendue. `/refuser` fonctionne toujours.
-> - **La publication vers Google Play n'existe pas encore** (ni AAB, ni compte de service,
->   ni envoi vers Play). Elle sera écrite quand le compte Play Console sera débloqué.
+>   L'envoi de la PROD (`com.studio_outlap.<nomapp>`) sur Play n'existe pas encore : il sera fait
+>   sur le même modèle que la DEV, et jamais sans l'accord explicite du propriétaire.
 > - Le retour arrière (workflow 3) n'existe pas encore.
 > - Les versions 1.0.0 à 1.0.2 de Les 5 Rois ont été publiées en APK sur GitHub avant cette décision.
 
@@ -188,8 +193,21 @@ Un seul dépôt, deux branches :
 - Pour chaque app concernée : lance `check`, compile la variante TEST, la signe, crée une
   **pre-release** `<nom-app>-test-<numéro>` (journal : commit + liste des changements) et la
   fiche de validation.
-- **Cible Play (à écrire)** : produire l'AAB TEST et l'envoyer dans le **test interne** de la fiche
-  `….test`, réservé au groupe DEV. Le propriétaire reçoit la mise à jour par le Play Store.
+- **Google Play (écrit le 11/12/2026)** : produire l'AAB DEV signé avec la clé d'envoi
+  (versionCode = numéro de la version TEST, `github.run_number`, toujours croissant), vérifier
+  son empreinte (variable `PLAY_UPLOAD_KEY_SHA256`) et son identifiant (`….test` obligatoire), puis
+  l'envoyer sur la piste **`internal`** de la fiche `….test` avec l'action
+  `r0adkll/upload-google-play` épinglée par SHA (v1.1.5). Jamais d'autre piste, jamais la PROD.
+  Seulement depuis `develop`, après `check`. Le groupe DEV reçoit la mise à jour par le Play Store.
+- Réglages GitHub (Settings → Secrets and variables → Actions) :
+  | Nom | Type | Rôle |
+  |---|---|---|
+  | `PLAY_UPLOAD_KEYSTORE_BASE64` | secret | clé d'envoi, en base64 |
+  | `PLAY_UPLOAD_KEYSTORE_PASSWORD` | secret | son mot de passe (alias fixe `studio-outlap-upload`) |
+  | `PLAY_SERVICE_ACCOUNT_JSON` | secret | clé JSON du compte de service Google |
+  | `PLAY_UPLOAD_KEY_SHA256` | variable | empreinte publique de la clé d'envoi (contrôle) |
+  | `PLAY_DEV_ENVOI` | variable | `oui` pour activer l'envoi vers Play |
+  | `PLAY_DEV_STATUT` | variable (facultative) | `draft` si Google répond « Only releases with status draft may be created on draft app » ; sinon absente (`completed`) |
 - Ne garder que les 5 dernières pre-releases TEST par app (supprimer les plus anciennes).
 
 ### Workflow 2 — Promotion en PROD (sur validation du propriétaire) — ⚠️ arrêté, à réécrire pour Play
@@ -317,24 +335,34 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - **Play App Signing est activé** pour chaque app : Google garde la **clé de distribution**
   et signe ce qu'il envoie aux téléphones. Nous ne signons l'AAB qu'avec la **clé d'envoi**
   (upload key) ; si elle est perdue ou compromise, Google permet de la remplacer.
-- **Recommandation retenue pour le choix de la clé de distribution** : à la création de chaque
-  fiche Play, donner à Google la clé existante `studio-outlap` comme clé de distribution
-  (option « utiliser une clé existante »), plutôt que laisser Google en créer une. Ainsi
-  l'empreinte reste la même, et un téléphone qui a déjà la version GitHub (1.0.2) peut passer
-  à la version Play sans désinstaller. Google indique alors comment créer la clé d'envoi.
-- Une seule clé pour toutes les apps, la même pour TEST et PROD.
+- **Décision du propriétaire du 11/12/2026** : la clé de distribution est **créée et gardée par
+  Google** (personne n'a encore installé d'app Play, on repart de zéro). Conséquence : les
+  téléphones qui ont l'APK GitHub 1.0.2 devront la désinstaller avant d'installer la version Play.
+- **Clé d'envoi** (upload key) `studio-outlap-upload`, RSA 4096, dédiée à Google Play, distincte
+  de la clé `studio-outlap` :
+  - créée par le propriétaire avec `scripts/creer-cle-envoi.sh` dans **Google Cloud Shell**,
+    jamais dans le dépôt ni dans une session Claude Code ;
+  - une seule clé d'envoi pour toutes les apps et les deux fiches (DEV et PROD) ;
+  - Google l'enregistre au **premier envoi manuel** de chaque fiche ;
+  - secrets `PLAY_UPLOAD_KEYSTORE_BASE64` et `PLAY_UPLOAD_KEYSTORE_PASSWORD`, empreinte publique
+    dans la variable `PLAY_UPLOAD_KEY_SHA256` ;
+  - copie de sauvegarde (fichier + mot de passe) conservée hors du dépôt par le propriétaire.
+- La clé `studio-outlap` ci-dessous ne signe plus que l'APK provisoire du build TEST.
 - Stockée uniquement dans les **secrets GitHub** (keystore en base64 + mots de passe).
 - **Jamais** dans le code ni dans l'historique git. Le dépôt est public.
 - Une **copie de sauvegarde** de la clé est conservée hors du dépôt par le propriétaire.
 - Clé créée le 07/12/2026, alias `studio-outlap`, RSA 4096, valable jusqu'au 24/04/2054.
-- Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`,
-  et (quand la publication Play sera écrite) `PLAY_SERVICE_ACCOUNT_JSON` : le compte de service
-  Google qui envoie les AAB sur Play. Il ne doit **jamais** être dans un fichier du dépôt.
+- Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
+  (clé `studio-outlap`, APK provisoire), `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_KEYSTORE_PASSWORD`
+  (clé d'envoi) et `PLAY_SERVICE_ACCOUNT_JSON` : le compte de service Google qui envoie les AAB
+  sur Play. Aucun ne doit **jamais** être dans un fichier du dépôt.
 - Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token, fichier de compte
-  de service) n'est commité. C'est automatique : `scripts/check-secrets.mjs` contrôle tout ce qui
-  a changé depuis la copie GitHub, commité ou non (fichiers interdits et contenus qui ressemblent
-  à un secret).
+  de service) n'est commité. C'est automatique : `scripts/check-secrets.mjs` contrôle tous les
+  commits locaux absents de GitHub (tête détachée, toutes branches et tags, fusions comprises), plus ce
+  qui n'est pas encore commité : fichiers interdits (binaires et noms spéciaux compris) et
+  contenus qui ressemblent à un secret. Renforcé le 11/12/2026 après la revue de sécurité
+  automatique (une clé binaire ajoutée de force, ou un secret sur une autre branche, passaient).
   - Un hook Claude Code (`.claude/settings.json`) le lance avant toute commande de Claude Code
     qui contient `git` puis `push` (même enchaînée, avec `cd` ou `git -C <dossier>`) et
     **bloque la commande** si un secret est trouvé, ou si le contrôle est impossible
@@ -448,23 +476,41 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
 ## 12. Google Play Console
 
 - **Compte** : compte développeur **personnel**, ouvert avec `contact@studio-outlap.com`.
-  **En attente du déblocage du compte par Google** (vérification d'identité). Rien ne peut être
-  envoyé sur Play avant.
-- **Quand le compte est débloqué**, dans l'ordre (Claude Code guide le propriétaire pas à pas) :
-  1. Créer les groupes Google de chaque app (PROD et DEV, voir section 1).
-  2. Créer les fiches dans la Play Console : `com.studio_outlap.<nomapp>` (PROD) et
-     `com.studio_outlap.<nomapp>.test` (TEST), en activant Play App Signing (section 7).
-  3. Remplir ce que Google exige avant tout test : description, icône, captures, politique de
-     confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
-  4. Créer un compte de service Google avec le seul droit de publier des versions, et mettre
-     sa clé dans le secret GitHub `PLAY_SERVICE_ACCOUNT_JSON`.
-  5. Écrire les workflows d'envoi vers Play (section 6). (La mise à jour intégrée et
-     `REQUEST_INSTALL_PACKAGES` sont déjà retirées, section 5.)
+- **Fiches créées (11/12/2026)** : « The Five Crowns DEV » (`com.studio_outlap.thefivecrowns.test`,
+  test interne seulement, groupe `the-five-crowns-dev@`) et « The Five Crowns »
+  (`com.studio_outlap.thefivecrowns`, pas encore alimentée).
+- **Mise en route de l'envoi automatique (DEV)**, dans l'ordre :
+  1. **Clé d'envoi** : dans Google Cloud Shell, lancer `scripts/creer-cle-envoi.sh`, télécharger
+     les 4 fichiers produits, les sauvegarder hors du dépôt, puis ajouter dans GitHub les secrets
+     `PLAY_UPLOAD_KEYSTORE_BASE64` (contenu de `secret-keystore.txt`),
+     `PLAY_UPLOAD_KEYSTORE_PASSWORD` (`secret-mot-de-passe.txt`) et la variable
+     `PLAY_UPLOAD_KEY_SHA256` (`empreinte.txt`). Effacer ensuite le dossier dans Cloud Shell.
+  2. **Premier AAB** : pousser sur `develop` (ou relancer « Build TEST ») ; dans l'onglet Actions,
+     télécharger l'artefact `<nom-app>-dev-<n>-aab`, le dézipper, et l'envoyer **à la main** dans
+     la Play Console : fiche DEV → Tester → Tests internes → Créer une version. Google enregistre
+     alors la clé d'envoi (Play App Signing, clé gérée par Google).
+  3. **Compte de service** (Google Cloud) : créer un projet, activer l'API
+     « Google Play Android Developer API », créer un compte de service **sans aucun rôle Cloud**,
+     créer sa clé JSON (si l'organisation `studio-outlap.com` bloque la création de clé, un
+     administrateur lève la règle « Disable service account key creation » pour ce projet seulement).
+  4. **Play Console** → Utilisateurs et autorisations → inviter l'adresse du compte de service,
+     **uniquement sur l'app DEV**, avec les seuls droits « Afficher les informations sur
+     l'application » et « Publier des applications dans les canaux de test ». Aucun droit de compte.
+  5. **GitHub** : secret `PLAY_SERVICE_ACCOUNT_JSON` (tout le contenu du fichier JSON), puis
+     variable `PLAY_DEV_ENVOI` = `oui`. Supprimer le fichier JSON de l'ordinateur ensuite.
+  6. Pousser sur `develop` : la version arrive dans le test interne. Quand ça a marché une fois,
+     Claude Code retire les étapes APK de `build-test.yml`.
+- Avant tout test, Google exige aussi : description, icône, captures, politique de
+  confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
 - **Publication publique** (plus tard, si voulu) : au moins **12 testeurs** inscrits au test fermé
   sans interruption pendant **14 jours**, puis demande d'accès à la production.
 - **Rappel** : identifiant de package `com.studio_outlap.<nomapp>` (TEST : `….test`),
   **définitif une fois publié** sur Google Play, même en test.
+- La PROD (« The Five Crowns ») suivra le même modèle (piste test fermé, groupe PROD, droits du
+  compte de service étendus à cette seule app), **uniquement avec l'accord explicite du propriétaire**.
 - Références :
   - https://support.google.com/googleplay/android-developer/answer/14151465?hl=fr (exigences de test, comptes personnels)
   - https://support.google.com/googleplay/android-developer/answer/9888379?hl=fr (mise à jour hors Play interdite)
   - https://support.google.com/googleplay/android-developer/answer/12085295?hl=fr (`REQUEST_INSTALL_PACKAGES`)
+  - https://developers.google.com/android-publisher/getting_started?hl=fr (API Google Play, compte de service)
+  - https://github.com/r0adkll/upload-google-play (action d'envoi, v1.1.5)

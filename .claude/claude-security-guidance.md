@@ -14,10 +14,13 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
 - **Aucun secret dans une app non plus.** Une app installée se décompile en quelques secondes :
   ce qui est embarqué dedans est public. En particulier, aucune app ne doit pouvoir
   déclencher une publication, écrire sur le dépôt ou parler à l'API Google Play.
-- La clé d'envoi (upload) vit uniquement dans les secrets GitHub
-  (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`)
-  et dans la sauvegarde personnelle du propriétaire. La clé de distribution est gardée par
-  Google (Play App Signing).
+- La clé d'envoi Google Play (`studio-outlap-upload`) vit uniquement dans les secrets GitHub
+  `PLAY_UPLOAD_KEYSTORE_BASE64` et `PLAY_UPLOAD_KEYSTORE_PASSWORD` et dans la sauvegarde
+  personnelle du propriétaire. Elle est créée par le propriétaire dans Google Cloud Shell
+  (`scripts/creer-cle-envoi.sh`), **jamais** dans une session Claude Code ni dans le dépôt.
+  La clé de distribution est créée et gardée par Google (Play App Signing).
+- L'ancienne clé `studio-outlap` (secrets `ANDROID_KEYSTORE_*`) ne signe plus que l'APK
+  provisoire du build TEST.
 - Le compte de service Google qui publie sur Play vit uniquement dans un secret GitHub
   (`PLAY_SERVICE_ACCOUNT_JSON`), jamais dans un fichier du dépôt, jamais affiché dans un log.
 - `.gitignore` bloque déjà `*.jks`, `*.keystore`, `*.p12`, `.env*`, `*.base64`.
@@ -49,7 +52,13 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
   (pas de `pull_request_target` combiné à un checkout de la branche du fork).
 - Les entrées non maîtrisées (titre d'issue, corps d'un commentaire, nom de branche)
   ne doivent jamais être insérées telles quelles dans une commande shell.
-- Actions épinglées sur une version précise.
+- Actions épinglées par SHA complet (avec la version en commentaire), en particulier
+  `r0adkll/upload-google-play`, qui reçoit la clé du compte de service.
+- L'envoi vers Google Play : seulement sur un push de `develop` (jamais sur un événement
+  déclenchable par un tiers : `pull_request`, `issue_comment` d'un autre auteur…), seulement
+  la piste `internal` de la fiche `….test`, et l'identifiant du paquet est vérifié avant l'envoi.
+  Le compte de service n'a dans la Play Console que les droits « voir l'app » et « publier dans
+  les canaux de test », sur la seule app concernée, et aucun rôle Google Cloud.
 - Aucun APK ou AAB joint à une release GitHub : les releases ne sont qu'un journal des versions.
 
 ## 4. Les données des utilisateurs
