@@ -386,6 +386,15 @@ describe('Accès à Google sans clé (Workload Identity Federation)', () => {
     expect(j[job]).toContain('vars.PLAY_SERVICE_ACCOUNT');
   });
 
+  it('build-test.yml ne fabrique plus d’APK et n’utilise plus l’ancienne clé', () => {
+    const texte = wf('build-test.yml');
+    expect(texte).not.toMatch(
+      /assembleRelease|apksigner|\.apk\b|ANDROID_KEYSTORE|ANDROID_KEY_ALIAS/,
+    );
+    expect(texte).toContain('bundleRelease');
+    expect(texte).toContain('tracks: internal');
+  });
+
   it('le script Cloud Shell limite l’accès au dépôt, à develop et aux deux workflows', () => {
     const sh = fs.readFileSync(path.join(root, 'scripts/creer-acces-sans-cle.sh'), 'utf8');
     expect(sh).toContain('BRANCHE="refs/heads/develop"');

@@ -1,7 +1,7 @@
 # Studio Outlap — apps
 
 Collection d'applications Android familiales.
-Chaque app est téléchargeable ici, se met à jour toute seule, et fonctionne hors ligne.
+Chaque app s'installe par Google Play, s'y met à jour, et fonctionne hors ligne.
 
 [![Build TEST](https://github.com/studio-outlap/apps/actions/workflows/build-test.yml/badge.svg?branch=develop)](https://github.com/studio-outlap/apps/actions/workflows/build-test.yml)
 [![Promotion PROD](https://github.com/studio-outlap/apps/actions/workflows/promote-prod.yml/badge.svg)](https://github.com/studio-outlap/apps/actions/workflows/promote-prod.yml)
@@ -18,12 +18,13 @@ Chaque app est téléchargeable ici, se met à jour toute seule, et fonctionne h
 
 ## Installer une app
 
-1. Ouvre le lien de la dernière version sur ton téléphone Android (onglet **Releases**).
-2. Télécharge le fichier `.apk`.
-3. Si Android le demande, autorise l'installation depuis cette source.
-4. Installe.
+Les apps s'installent **uniquement par Google Play**, en test fermé :
 
-Ensuite, les mises à jour se proposent directement dans l'app.
+1. Demande au propriétaire de t'ajouter au groupe de l'app (avec l'adresse Gmail de ton téléphone).
+2. Ouvre le lien d'invitation au test qu'il t'envoie, et accepte.
+3. Installe l'app depuis le **Play Store**.
+
+Ensuite, les mises à jour arrivent par Google Play, comme pour toute app.
 
 ## Pour le développement
 
