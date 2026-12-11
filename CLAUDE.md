@@ -171,15 +171,22 @@ Chaque app existe en deux variantes, construites à partir du même code
 >   est envoyé **à la main** dans la Play Console (voir section 12), les suivants par le workflow.
 > - `promote-prod.yml` (`/valider`) est **arrêté** : il ne publie plus rien et répond seulement
 >   sur la fiche que la mise en prod est suspendue. `/refuser` fonctionne toujours.
->   L'envoi de la PROD (`com.studio_outlap.<nomapp>`) sur Play n'existe pas encore : il sera fait
->   sur le même modèle que la DEV, et jamais sans l'accord explicite du propriétaire.
+>   La promotion PROD complète (tag `<nom-app>-vX.Y.Z`, fusion dans `main`) n'existe pas encore.
+> - **Test fermé PROD** (décision du propriétaire du 11/12/2026 : **test autorisé, production
+>   interdite**) : `build-test.yml`, **lancé à la main seulement** (entrée `prod_test` = `essai`
+>   ou `envoi`, jamais sur un push), fabrique l'AAB PROD (`com.studio_outlap.<nomapp>`) signé avec
+>   la clé d'envoi et l'envoie sur une **piste de test** de la fiche PROD (`PLAY_PROD_PISTE`,
+>   `alpha` = test fermé par défaut) avec le groupe `<nom-app>@studio-outlap.com` comme testeurs
+>   (`scripts/play-test-prod.mjs`). `essai` = essai à blanc (lecture seule, rien n'est envoyé) ;
+>   `envoi` exige en plus `PLAY_PROD_TEST_ENVOI` = `oui`. **Jamais la piste « production »** ni
+>   aucune demande d'accès à la production : le script le refuse et le compte de service n'en a
+>   pas le droit.
 > - Le retour arrière (workflow 3) n'existe pas encore.
 > - `play-listing.yml` (décision du propriétaire du 11/12/2026) envoie les **fiches Play Store**
 >   (textes, icône, image de présentation, captures) par l'API : DEV automatiquement quand
 >   `play-store/` change sur `develop` (essai à blanc tant que `PLAY_FICHES_DEV_ENVOI` ≠ `oui`),
 >   et PROD de la même façon avec sa propre variable `PLAY_FICHES_PROD_ENVOI` (essai à blanc tant
->   qu'elle ≠ `oui`). Il ne touche **jamais** aux versions (section 12) : sur l'app PROD, le
->   compte de service n'a même pas le droit de publier une version.
+>   qu'elle ≠ `oui`). Il ne touche **jamais** aux versions (section 12).
 > - Les versions 1.0.0 à 1.0.2 de Les 5 Rois ont été publiées en APK sur GitHub avant cette décision.
 
 Un seul dépôt, deux branches :
@@ -204,7 +211,7 @@ Un seul dépôt, deux branches :
   deux workflows `build-test.yml` et `play-listing.yml` (règle posée par
   `scripts/creer-acces-sans-cle.sh`). **Jamais de clé JSON** de compte de service : Google la
   bloque par une règle de l'organisation, et on ne la contourne pas.
-- Seuls les jobs qui parlent à Google (`play` dans `build-test.yml`, `fiches` dans
+- Seuls les jobs qui parlent à Google (`play` et `prod-test` dans `build-test.yml`, `fiches` dans
   `play-listing.yml`) ont la permission `id-token: write` ; un test le vérifie.
 - Les **tags et releases GitHub restent comme journal des versions**, sans aucun APK ni AAB joint.
 
@@ -220,8 +227,19 @@ Un seul dépôt, deux branches :
   l'envoyer sur la piste **`internal`** de la fiche `….test` avec l'action
   `r0adkll/upload-google-play` épinglée par SHA (v1.1.5), dans un job à part (`play`) qui se
   connecte à Google sans clé (`google-github-actions/auth` v3.0.0, épinglée par SHA).
-  Jamais d'autre piste, jamais la PROD.
+  Jamais d'autre piste pour la DEV.
   Seulement depuis `develop`, après `check`. Le groupe DEV reçoit la mise à jour par le Play Store.
+- **Test fermé PROD** (à la main seulement : onglet Actions → Build TEST → Run workflow, branche
+  `develop`, `prod_test` = `essai` ou `envoi`, ou Claude Code par l'API) : pas de version TEST,
+  `check`, puis AAB PROD (`com.studio_outlap.<nomapp>`, empreinte et identifiant vérifiés,
+  versionCode = `github.run_number`, version = `version_prod` ou dernière PROD + 1 correctif),
+  artefact `<nom-app>-prod-<n>-aab` (7 jours), puis job `prod-test` : piste `PLAY_PROD_PISTE`
+  (`alpha` par défaut), testeurs `<nom-app>@studio-outlap.com` ajoutés (les groupes déjà là
+  restent). Aucun tag ni release : ce n'est pas encore la promotion. **Jamais la production.**
+  Lancé depuis une autre branche que `develop`, il s'arrête en erreur. Les entrées
+  `prod_test`, `app_prod` et `version_prod` n'existent que dans la copie de `develop` de
+  `build-test.yml` : choisir la branche `develop` dans « Run workflow ». La copie de `main`
+  sera remise à l'identique avec l'accord du propriétaire (règle « identique sur main et develop »).
 - Réglages GitHub (Settings → Secrets and variables → Actions) :
   | Nom | Type | Rôle |
   |---|---|---|
@@ -234,6 +252,9 @@ Un seul dépôt, deux branches :
   | `PLAY_DEV_STATUT` | variable (facultative) | `draft` si Google répond « Only releases with status draft may be created on draft app » ; sinon absente (`completed`) |
   | `PLAY_FICHES_DEV_ENVOI` | variable | `oui` pour que `play-listing.yml` écrive la fiche DEV ; sinon essai à blanc seulement |
   | `PLAY_FICHES_PROD_ENVOI` | variable | `oui` pour que `play-listing.yml` écrive la fiche **PROD** (textes et images seulement) ; sinon essai à blanc seulement |
+  | `PLAY_PROD_TEST_ENVOI` | variable | `oui` pour que le test fermé PROD (`prod_test` = `envoi`) envoie vraiment l'AAB PROD sur la piste de test ; sinon refusé. Décision du propriétaire |
+  | `PLAY_PROD_PISTE` | variable (facultative) | piste de test de la fiche PROD : `alpha` (test fermé, par défaut) ou `internal` ; toute autre est refusée (`beta` = test ouvert public, `production`) |
+  | `PLAY_PROD_STATUT` | variable (facultative) | `draft` si Google répond « Only releases with status draft may be created on draft app » pour la PROD ; sinon absente (`completed`) |
 - Ne garder que les 5 dernières pre-releases TEST par app (supprimer les plus anciennes).
 
 ### Workflow 2 — Promotion en PROD (sur validation du propriétaire) — ⚠️ arrêté, à réécrire pour Play
@@ -494,7 +515,7 @@ donné au dépôt entier. La clé d'envoi et le compte de service servent aussi 
 **Ce que Thomas fait à la main** (Claude Code l'explique étape par étape au moment voulu)
 1. **Groupes Google** (admin `studio-outlap.com`) : `<nom-app>@studio-outlap.com` (famille,
    PROD) et `<nom-app>-dev@studio-outlap.com` (lui, DEV).
-2. **Play Console** (`contact@studio-outlap.com`) → « Créer une application », deux fois :
+2. **Play Console** (`dev@studio-outlap.com`) → « Créer une application », deux fois :
    la fiche DEV (`com.studio_outlap.<nomapp>.test`, nom `<Nom anglais> DEV`) et la fiche PROD
    (`com.studio_outlap.<nomapp>`). L'identifiant n'est choisi qu'au premier AAB et ne change
    plus jamais. Play App Signing : clé **gérée par Google**.
@@ -508,10 +529,11 @@ donné au dépôt entier. La clé d'envoi et le compte de service servent aussi 
    seulement : « Afficher les informations sur l'application et télécharger des rapports
    groupés (lecture seule) », « Publier des applications dans les canaux de test », « Gérer la
    présence sur le Play Store ». Rien d'autre, aucun droit de compte.
-   **Sur la fiche PROD**, pour la fiche Play Store seulement : « Afficher les informations sur
-   l'application… (lecture seule) » et « Gérer la présence sur le Play Store ». **Jamais**
-   « Publier des applications dans les canaux de test » ni aucun droit de mise en production :
-   le compte de service ne peut ainsi publier aucune version PROD.
+   **Sur la fiche PROD** (décision du propriétaire du 11/12/2026 : **test autorisé, production
+   interdite**) : les mêmes droits que la DEV (lecture, « Publier des applications dans les
+   canaux de test », gestion des pistes de test et des testeurs, « Gérer la présence sur le Play
+   Store »). **Jamais** « Publier des applications en production » ni aucun droit sur la
+   production : le compte de service ne peut ainsi rien mettre en production.
 5. **Questionnaires Google** (Play Console, fiche DEV puis PROD → « Contenu de l'application ») :
    politique de confidentialité (lien `https://studio-outlap.com/<nom-app>/confidentialite`),
    accès à l'app (aucune restriction), annonces (aucune), classification du contenu
@@ -523,9 +545,11 @@ donné au dépôt entier. La clé d'envoi et le compte de service servent aussi 
    tableau de bord Cloudflare (`site/studio-outlap.com/README.md`).
 7. Installer la DEV depuis le Play Store (lien d'invitation du test interne), et tester.
 
-**Plus tard, seulement avec l'accord explicite du propriétaire** : la PROD (envoi dans le
-test fermé du groupe PROD, version `<nom-app>-v1.0.0`), puis donner aux testeurs le lien
-d'invitation au test (Play Console) à envoyer à la famille.
+**Test fermé PROD** : premier AAB PROD à la main (artefact `<nom-app>-prod-<n>-aab` d'un
+passage « Build TEST » lancé avec `prod_test` = `essai`), puis les suivants par `prod_test` =
+`envoi` (section 6). Donner ensuite aux testeurs le lien d'invitation au test (Play Console) à
+envoyer à la famille. **La production (piste « Production », demande d'accès à la production)
+reste toujours une décision explicite du propriétaire, jamais faite par Claude Code.**
 
 ## 9. Installation par la famille et les amis (test fermé Google Play)
 
@@ -559,7 +583,17 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
 
 ## 12. Google Play Console
 
-- **Compte** : compte développeur **personnel**, ouvert avec `contact@studio-outlap.com`.
+- **Compte** : compte développeur **personnel** ; on se connecte à la Play Console avec
+  `dev@studio-outlap.com`. (`contact@studio-outlap.com` reste l'adresse de contact publique des
+  fiches.)
+- **Règles pour l'app PROD** (décision du propriétaire du 11/12/2026, **test autorisé,
+  production interdite**) :
+  - **Autorisé sans lui redemander** : envoyer un AAB PROD sur les **pistes de test** (interne,
+    test fermé) et gérer les testeurs de ces pistes (groupe `<nom-app>@studio-outlap.com`).
+  - **Interdit sans son accord explicite** : toute publication sur la piste **« Production »**
+    et toute **demande d'accès à la production**. Le compte de service n'en a pas le droit.
+  - Activer l'envoi réel (`PLAY_PROD_TEST_ENVOI` = `oui`) reste son réglage : Claude Code ne
+    change jamais cette variable.
 - **Fiches créées (11/12/2026)** : « The Five Crowns DEV » (`com.studio_outlap.thefivecrowns.test`,
   test interne seulement, groupe `the-five-crowns-dev@`) et « The Five Crowns »
   (`com.studio_outlap.thefivecrowns`, pas encore alimentée).
@@ -592,7 +626,7 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
         `PLAY_SERVICE_ACCOUNT` (l'adresse `github-play@…`).
      e. Si un jour un de ces deux workflows est renommé, ou si l'envoi doit partir d'une autre
         branche, il faut modifier puis relancer le script, sinon Google refuse.
-  4. **Play Console** (connecté avec `contact@studio-outlap.com`) → « Utilisateurs et
+  4. **Play Console** (connecté avec `dev@studio-outlap.com`) → « Utilisateurs et
      autorisations » → « Inviter de nouveaux utilisateurs » → adresse
      `github-play@studio-outlap-play.iam.gserviceaccount.com` → onglet « Autorisations de
      l'application » → « Ajouter une application » → **seulement « The Five Crowns DEV »** →
@@ -640,8 +674,8 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
     = `oui` et l'identifiant `com.studio_outlap.<nomapp>` recopié dans « confirmation ».
   - **Fiche seulement, jamais de version** : le script n'accepte que les adresses de l'API qui
     concernent la fiche (modification, textes, images) et refuse toute autre (pistes, AAB, APK) ;
-    un test le vérifie. Sur l'app PROD, le compte de service n'a de toute façon aucun droit de
-    publication (ci-dessous).
+    un test le vérifie. Les versions PROD de test passent par `scripts/play-test-prod.mjs`
+    (section 6), jamais par ce script.
   - Une fiche modifiée seule ne fabrique plus de version TEST (`scripts/list-apps.mjs`).
   - Jamais de version, de piste ni de mise en production dans ce workflow.
   - **Droits du compte de service** (Play Console → Utilisateurs et autorisations → le compte de
@@ -649,16 +683,17 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
     « Afficher les informations sur l'application et télécharger des rapports groupés (lecture
     seule) », « Publier des applications dans les canaux de test », « Gérer la présence sur le
     Play Store ». Rien d'autre, aucun droit au niveau du compte.
-    **Sur l'app PROD** (« The Five Crowns »), pour la fiche seulement : « Afficher les
-    informations sur l'application et télécharger des rapports groupés (lecture seule) » et
-    « Gérer la présence sur le Play Store ». **Jamais** « Publier des applications dans les
-    canaux de test », « Publier en production… », « Gérer les versions de test » ni aucun autre
-    droit de publication : le compte de service ne doit jamais pouvoir publier une version PROD.
+    **Sur l'app PROD** (« The Five Crowns », droits donnés par le propriétaire le 11/12/2026 :
+    **test autorisé, production interdite**) : infos en lecture, versions provisoires,
+    « Publier des applications dans les canaux de test », gestion des pistes de test et des
+    testeurs, « Gérer la présence sur le Play Store ». **Jamais** « Publier des applications en
+    production » ni aucun droit sur la production : le compte de service ne doit jamais
+    pouvoir mettre une version en production.
   - Google peut refuser l'API sur une app qui n'a encore reçu **aucun AAB** (« Package not
     found » / app introuvable pour ce compte) : l'essai à blanc le montre sans risque. Le
     passage du workflow est alors **rouge**, même si la fiche DEV est bien passée : lire le
-    groupe « (prod, …) » du journal pour savoir laquelle a échoué. Envoyer
-    un premier AAB PROD est une décision du propriétaire, jamais faite par Claude Code.
+    groupe « (prod, …) » du journal pour savoir laquelle a échoué. Le premier AAB PROD
+    s'envoie à la main (section 8).
   - **Ce que l'API ne fait pas (reste à la main dans la Play Console)** : créer l'app ; envoyer le
     tout premier AAB ; « Contenu de l'application » : politique de confidentialité, accès à
     l'app, annonces, classification du contenu (questionnaire), public cible, appli d'actualité,
@@ -679,8 +714,8 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   sans interruption pendant **14 jours**, puis demande d'accès à la production.
 - **Rappel** : identifiant de package `com.studio_outlap.<nomapp>` (TEST : `….test`),
   **définitif une fois publié** sur Google Play, même en test.
-- La PROD (« The Five Crowns ») suivra le même modèle (piste test fermé, groupe PROD, droits du
-  compte de service étendus à cette seule app), **uniquement avec l'accord explicite du propriétaire**.
+- La PROD (« The Five Crowns ») suit le même modèle que la DEV, en **test fermé** (groupe PROD,
+  section 6) ; la **production** reste **uniquement avec l'accord explicite du propriétaire**.
 - Références :
   - https://support.google.com/googleplay/android-developer/answer/14151465?hl=fr (exigences de test, comptes personnels)
   - https://support.google.com/googleplay/android-developer/answer/9888379?hl=fr (mise à jour hors Play interdite)
