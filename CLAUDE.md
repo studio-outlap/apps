@@ -507,6 +507,13 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
      Claude Code retire les étapes APK de `build-test.yml`.
 - Avant tout test, Google exige aussi : description, icône, captures, politique de
   confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
+- **Fiches Play Store** (11/12/2026) : textes (fr, en), icône, image de présentation et captures
+  de chaque app dans `apps/<type>/<nom-app>/play-store/` (`fiche-prod.md`, `fiche-dev.md`,
+  `images/`), téléversés à la main par le propriétaire (mode d'emploi dans son `README.md`).
+  La fiche DEV ne diffère de la PROD que par « DEV » dans le nom, une phrase au début des
+  descriptions et le bandeau « DEV » de l'icône et de l'image de présentation ; un test le
+  vérifie. Images refaites par `scripts/play-store-images.mjs` (The Five Crowns). Les
+  descriptions doivent rester vraies : les mettre à jour quand l'app change.
 - **Politique de confidentialité** (11/12/2026) : https://studio-outlap.com/the-five-crowns/confidentialite
   (anglais : `/the-five-crowns/privacy`), servie par le Worker Cloudflare `studio-outlap-site`
   dont le code est `site/studio-outlap.com/worker.js`. Le propriétaire le déploie en le collant
