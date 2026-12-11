@@ -406,23 +406,28 @@ describe('Accès à Google sans clé (Workload Identity Federation)', () => {
   };
 
   it.each([
-    ['build-test.yml', 'play'],
-    ['play-listing.yml', 'fiches'],
-  ])('%s : aucune clé JSON, id-token seulement dans le job %s', (nom, job) => {
+    ['build-test.yml', ['play', 'prod-test']],
+    ['play-listing.yml', ['fiches']],
+  ])('%s : aucune clé JSON, id-token seulement dans les jobs %j', (nom, avecJeton) => {
     const texte = wf(nom);
     expect(texte).not.toContain('PLAY_SERVICE_ACCOUNT_JSON');
     expect(texte).not.toContain('credentials_json');
     const j = jobs(texte);
-    expect(Object.keys(j)).toContain(job);
+    for (const job of avecJeton) expect(Object.keys(j)).toContain(job);
     for (const [nomJob, corps] of Object.entries(j)) {
-      expect([nomJob, corps.includes('id-token: write')]).toEqual([nomJob, nomJob === job]);
+      expect([nomJob, corps.includes('id-token: write')]).toEqual([
+        nomJob,
+        avecJeton.includes(nomJob),
+      ]);
     }
     // Permissions communes à tout le workflow (bloc « permissions: » en tête de fichier).
     const communes = /\npermissions:\n((?: {2}.*\n)+)/.exec(texte)![1]!;
     expect(communes).not.toContain('id-token');
-    expect(j[job]).toMatch(/google-github-actions\/auth@[0-9a-f]{40}/);
-    expect(j[job]).toContain('vars.PLAY_WIF_PROVIDER');
-    expect(j[job]).toContain('vars.PLAY_SERVICE_ACCOUNT');
+    for (const job of avecJeton) {
+      expect(j[job]).toMatch(/google-github-actions\/auth@[0-9a-f]{40}/);
+      expect(j[job]).toContain('vars.PLAY_WIF_PROVIDER');
+      expect(j[job]).toContain('vars.PLAY_SERVICE_ACCOUNT');
+    }
   });
 
   it('build-test.yml ne fabrique plus d’APK et n’utilise plus l’ancienne clé', () => {

@@ -62,26 +62,34 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
   ne doivent jamais être insérées telles quelles dans une commande shell.
 - Actions épinglées par SHA complet (avec la version en commentaire), en particulier
   `r0adkll/upload-google-play` et `google-github-actions/auth`, qui touchent à l'accès Google.
-- `id-token: write` seulement dans les jobs qui parlent à Google (`play` de `build-test.yml`,
-  `fiches` de `play-listing.yml`), jamais au niveau du workflow ni dans un job qui exécute
+- `id-token: write` seulement dans les jobs qui parlent à Google (`play` et `prod-test` de
+  `build-test.yml`, `fiches` de `play-listing.yml`), jamais au niveau du workflow ni dans un job qui exécute
   des commandes venues d'ailleurs (un test le vérifie).
-- L'envoi vers Google Play : seulement sur un push de `develop` (jamais sur un événement
-  déclenchable par un tiers : `pull_request`, `issue_comment` d'un autre auteur…), seulement
-  la piste `internal` de la fiche `….test`, et l'identifiant du paquet est vérifié avant l'envoi.
-  Le compte de service n'a dans la Play Console que les droits « voir l'app », « publier dans
-  les canaux de test » et « gérer la présence sur le Play Store », sur la seule app concernée,
+- L'envoi vers Google Play depuis `develop` seulement (jamais sur un événement déclenchable par
+  un tiers : `pull_request`, `issue_comment` d'un autre auteur…). DEV : sur un push, piste
+  `internal` de la fiche `….test`. PROD : à la main seulement, pistes `internal` ou `alpha`
+  (test fermé), jamais la production (voir plus bas). L'identifiant du paquet est vérifié
+  avant l'envoi. Le compte de service n'a dans la Play Console que des droits de lecture, de
+  test (pistes de test, testeurs) et de fiche, aucun droit sur la production,
   et aucun rôle Google Cloud (seul le pool GitHub a `roles/iam.workloadIdentityUser` sur lui).
 - Fiches Play Store (`play-listing.yml`, `scripts/play-listing.mjs`) : seulement depuis
   `develop`. DEV et PROD sur push, chacune écrite seulement si sa variable vaut `oui`
   (`PLAY_FICHES_DEV_ENVOI`, `PLAY_FICHES_PROD_ENVOI`, réglées par le propriétaire seul) ; à la
   main, l'envoi PROD exige le propriétaire (`github.repository_owner`), la variable et
   l'identifiant PROD recopié en confirmation. Le script refuse toute adresse de l'API hors de
-  la fiche (pistes, AAB, APK). Sur l'app PROD, le compte de service n'a que « voir l'app » et
-  « gérer la présence sur le Play Store » : jamais de droit de publication. Les entrées
+  la fiche (pistes, AAB, APK). Sur l'app PROD, le compte de service n'a aucun droit sur la
+  production (test autorisé, production interdite, 11/12/2026). Les entrées
   du lancement manuel passent par `env:` et le nom d'app est validé (`^[a-z0-9-]+$`). Le
   workflow n'a que `contents: read` (plus `id-token: write` dans le seul job `fiches`), ne
   touche qu'aux fiches (jamais aux versions ni aux pistes), et n'affiche jamais le jeton. L'adresse de test
   `PLAY_API_TEST` n'accepte que `http://127.0.0.1:<port>` (faux serveur des tests).
+- Test fermé PROD (`build-test.yml`, jobs `prod-construire` et `prod-test`,
+  `scripts/play-test-prod.mjs`) : seulement lancé à la main depuis `develop`, jamais sur un push.
+  Identifiant PROD exact (`^com\.studio_outlap\.[a-z0-9]+$`), groupe en `@studio-outlap.com`,
+  envoi réel seulement si `PLAY_PROD_TEST_ENVOI` = `oui`. **Jamais la production** : toute
+  piste, adresse ou contenu contenant « production » est refusé, et le script n'accepte que les
+  adresses des pistes de test, des testeurs et du téléversement d'AAB. Les entrées du lancement
+  manuel passent par `env:` et sont validées.
 - Aucun APK ou AAB joint à une release GitHub : les releases ne sont qu'un journal des versions.
 
 ## 4. Les données des utilisateurs
