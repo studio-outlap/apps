@@ -15,8 +15,9 @@
  *
  * Garde-fous :
  *   - dev  : l'identifiant doit finir par « .test » (fiche « The Five Crowns DEV ») ;
- *   - prod : en mode envoi, la variable CONFIRMATION_PROD doit contenir exactement
- *            l'identifiant de l'app PROD (le propriétaire le recopie à la main).
+ *   - prod : en mode envoi, la variable PLAY_FICHES_PROD_ENVOI doit valoir « oui » (réglage
+ *            GitHub du propriétaire) ; si CONFIRMATION_PROD est donnée (lancement à la main),
+ *            elle doit contenir exactement l'identifiant de l'app PROD.
  *   Ce script ne touche qu'à la fiche Play Store : jamais aux versions ni aux pistes.
  *
  * Accès à Google SANS CLÉ (Workload Identity Federation, CLAUDE.md §12) : le workflow obtient
@@ -160,8 +161,17 @@ function aide(status, message) {
   return '';
 }
 
+/**
+ * Seules adresses autorisées : ouvrir, valider ou abandonner une modification, et la fiche
+ * (textes et images). Jamais les pistes, les AAB ni les APK : ce script ne peut pas publier
+ * de version, même par erreur (en plus des droits limités du compte de service).
+ */
+const CHEMIN_FICHE =
+  /^\/edits(?:\/[A-Za-z0-9_-]+(?::commit(?:\?changesNotSentForReview=true)?|\/listings(?:\/[A-Za-z-]+(?:\/(?:icon|featureGraphic|phoneScreenshots)(?:\?uploadType=media)?)?)?)?)?$/;
+
 function client(pkg, token) {
   return async function appel(methode, chemin, { corps, image, base = 'api' } = {}) {
+    if (!CHEMIN_FICHE.test(chemin)) stop(`Appel refusé (hors fiche Play Store) : ${chemin}`);
     const prefixe = base === 'upload' ? `${API}/upload` : API;
     const url = `${prefixe}/androidpublisher/v3/applications/${pkg}${chemin}`;
     const headers = { authorization: `Bearer ${token}` };
@@ -324,11 +334,20 @@ async function main() {
     stop(`Fiche DEV sur ${local.pkg} : refusé.`);
   if (variante === 'prod' && local.pkg.endsWith('.test'))
     stop(`Fiche PROD sur ${local.pkg} : refusé.`);
-  if (variante === 'prod' && mode === 'envoi' && process.env.CONFIRMATION_PROD !== local.pkg) {
-    stop(
-      `Envoi de la fiche PROD refusé : recopie exactement « ${local.pkg} » dans le champ ` +
-        'confirmation du workflow (accord explicite du propriétaire).',
-    );
+  if (variante === 'prod' && mode === 'envoi') {
+    if (process.env.PLAY_FICHES_PROD_ENVOI !== 'oui') {
+      stop(
+        'Envoi de la fiche PROD refusé : la variable GitHub PLAY_FICHES_PROD_ENVOI doit valoir ' +
+          '« oui » (accord explicite du propriétaire).',
+      );
+    }
+    const conf = process.env.CONFIRMATION_PROD;
+    if (conf && conf !== local.pkg) {
+      stop(
+        `Envoi de la fiche PROD refusé : recopie exactement « ${local.pkg} » dans le champ ` +
+          'confirmation du workflow.',
+      );
+    }
   }
 
   if (mode === 'local') {

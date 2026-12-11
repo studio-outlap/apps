@@ -8,6 +8,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 
@@ -230,20 +231,58 @@ describe('envoi des fiches Play Store', () => {
     });
   });
 
-  it('PROD : refusé sans la confirmation, avant tout appel à Google', async () => {
+  it('PROD : envoi seulement avec PLAY_FICHES_PROD_ENVOI = oui, jamais de version', async () => {
     const apps = { [PROD]: vide() };
     await avec(apps, async (env, g) => {
       const args = ['--app', 'the-five-crowns', '--variante', 'prod', '--mode', 'envoi'];
-      const r = await lancer(args, { ...env, CONFIRMATION_PROD: DEV });
+      // Sans la variable : refusé, avant tout appel à Google.
+      const r = await lancer(args, { ...env, CONFIRMATION_PROD: PROD });
       expect(r.code).toBe(1);
-      expect(r.out).toContain('Envoi de la fiche PROD refusé');
+      expect(r.out).toContain('PLAY_FICHES_PROD_ENVOI');
+      // Lancement à la main avec une mauvaise confirmation : refusé aussi.
+      const r2 = await lancer(args, {
+        ...env,
+        PLAY_FICHES_PROD_ENVOI: 'oui',
+        CONFIRMATION_PROD: DEV,
+      });
+      expect(r2.code).toBe(1);
+      expect(r2.out).toContain('Envoi de la fiche PROD refusé');
       expect(g.journal).toEqual([]);
 
-      const ok = await lancer(args, { ...env, CONFIRMATION_PROD: PROD });
+      // Sur un push (pas de confirmation), avec la variable : la fiche est envoyée.
+      const ok = await lancer(args, { ...env, PLAY_FICHES_PROD_ENVOI: 'oui' });
       expect(ok.code).toBe(0);
       expect(apps[PROD]!.listings['fr-FR']!.title).toBe('The Five Crowns');
       expect(apps[PROD]!.images['fr-FR']).toEqual(attendu('prod', 'fr'));
+      // Uniquement la fiche : aucune piste, aucun AAB, aucun APK.
+      expect(g.journal.length).toBeGreaterThan(0);
+      for (const appel of g.journal) {
+        expect(appel).toMatch(
+          /^(GET|POST|PUT|PATCH|DELETE) (\/upload)?(|\/\d+(:commit|\/listings(\/.*)?)?)$/,
+        );
+        expect(appel).not.toMatch(/tracks|bundles|apks|releases/);
+      }
     });
+  });
+
+  it('PROD : essai à blanc sans la variable, rien n’est écrit', async () => {
+    const apps = { [PROD]: vide() };
+    await avec(apps, async (env, g) => {
+      const r = await lancer(
+        ['--app', 'the-five-crowns', '--variante', 'prod', '--mode', 'essai'],
+        env,
+      );
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('rien n’a été écrit');
+      expect(g.journal.filter((j) => /^(PUT|PATCH)|:commit|POST \/upload/.test(j))).toEqual([]);
+      expect(apps[PROD]).toEqual(vide());
+    });
+  });
+
+  it('le script refuse toute adresse Google hors de la fiche (pistes, AAB…)', () => {
+    const src = fs.readFileSync(path.join(root, 'scripts/play-listing.mjs'), 'utf8');
+    expect(src).toContain('CHEMIN_FICHE.test(chemin)');
+    expect(src).not.toMatch(/['`/](tracks|bundles|apks)\b/);
   });
 
   it('explique un refus de Google (app inconnue pour ce compte)', async () => {
@@ -393,6 +432,62 @@ describe('Accès à Google sans clé (Workload Identity Federation)', () => {
     );
     expect(texte).toContain('bundleRelease');
     expect(texte).toContain('tracks: internal');
+  });
+
+  it('play-listing.yml : l’étape « Que faire ? » choisit les bonnes fiches et les bons modes', () => {
+    // Exécute pour de vrai le script shell de l'étape (pas seulement sa syntaxe).
+    const lignes = wf('play-listing.yml').split('\n');
+    const debut = lignes.findIndex((l) => l.trim() === 'id: plan');
+    const run = lignes.findIndex((l, i) => i > debut && l.trim() === 'run: |');
+    const corps: string[] = [];
+    for (const l of lignes.slice(run + 1)) {
+      if (l.trim() && !l.startsWith(' '.repeat(10))) break;
+      corps.push(l.slice(10));
+    }
+    const plan = (env: Record<string, string>) => {
+      const sortie = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'plan-')), 'o');
+      fs.writeFileSync(sortie, '');
+      let code = 0;
+      try {
+        execFileSync('bash', ['-e', '-c', corps.join('\n')], {
+          cwd: root,
+          stdio: 'pipe',
+          env: {
+            PATH: process.env.PATH!,
+            GITHUB_OUTPUT: sortie,
+            REF: 'refs/heads/develop',
+            FOURNISSEUR: 'projects/1/x',
+            COMPTE: 'a@b',
+            PROPRIETAIRE: 'studio-outlap',
+            ...env,
+          },
+        });
+      } catch {
+        code = 1;
+      }
+      return { code, out: fs.readFileSync(sortie, 'utf8') };
+    };
+    const push = { EVENT: 'push', AVANT: '0000000', APRES: 'HEAD' };
+    expect(plan({ ...push }).out).toContain('travaux=dev:essai prod:essai');
+    const p1 = plan({ ...push, ENVOI_DEV: 'oui', ENVOI_PROD: 'oui' });
+    expect(p1.out).toContain('travaux=dev:envoi prod:envoi');
+    expect(p1.out).toContain('apps=the-five-crowns');
+    const main = { EVENT: 'workflow_dispatch', IN_APP: 'the-five-crowns', ACTEUR: 'studio-outlap' };
+    expect(plan({ ...main, IN_VARIANTE: 'dev', IN_MODE: 'essai' }).out).toContain(
+      'travaux=dev:essai',
+    );
+    // PROD à la main : refusé sans la variable, sans confirmation ou par un autre compte.
+    const prod = { ...main, IN_VARIANTE: 'prod', IN_MODE: 'envoi' };
+    expect(plan({ ...prod, IN_CONFIRMATION: PROD }).code).toBe(1);
+    expect(plan({ ...prod, ENVOI_PROD: 'oui' }).code).toBe(1);
+    expect(plan({ ...prod, ENVOI_PROD: 'oui', IN_CONFIRMATION: PROD, ACTEUR: 'autre' }).code).toBe(
+      1,
+    );
+    expect(plan({ ...prod, ENVOI_PROD: 'oui', IN_CONFIRMATION: PROD }).out).toContain(
+      'travaux=prod:envoi',
+    );
+    // Hors develop : refusé.
+    expect(plan({ ...push, REF: 'refs/heads/main' }).code).toBe(1);
   });
 
   it('le script Cloud Shell limite l’accès au dépôt, à develop et aux deux workflows', () => {

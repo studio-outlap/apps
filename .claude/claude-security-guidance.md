@@ -72,8 +72,12 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
   les canaux de test » et « gérer la présence sur le Play Store », sur la seule app concernée,
   et aucun rôle Google Cloud (seul le pool GitHub a `roles/iam.workloadIdentityUser` sur lui).
 - Fiches Play Store (`play-listing.yml`, `scripts/play-listing.mjs`) : seulement depuis
-  `develop` ; DEV sur push ou à la main, PROD seulement à la main par le propriétaire
-  (`github.repository_owner`) avec l'identifiant PROD recopié en confirmation. Les entrées
+  `develop`. DEV et PROD sur push, chacune écrite seulement si sa variable vaut `oui`
+  (`PLAY_FICHES_DEV_ENVOI`, `PLAY_FICHES_PROD_ENVOI`, réglées par le propriétaire seul) ; à la
+  main, l'envoi PROD exige le propriétaire (`github.repository_owner`), la variable et
+  l'identifiant PROD recopié en confirmation. Le script refuse toute adresse de l'API hors de
+  la fiche (pistes, AAB, APK). Sur l'app PROD, le compte de service n'a que « voir l'app » et
+  « gérer la présence sur le Play Store » : jamais de droit de publication. Les entrées
   du lancement manuel passent par `env:` et le nom d'app est validé (`^[a-z0-9-]+$`). Le
   workflow n'a que `contents: read` (plus `id-token: write` dans le seul job `fiches`), ne
   touche qu'aux fiches (jamais aux versions ni aux pistes), et n'affiche jamais le jeton. L'adresse de test
