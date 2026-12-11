@@ -17,7 +17,8 @@ nom seul.
 2. Changer, dans la copie :
    - `package.json` : `name` → `@studio-outlap/<nom-app>` ;
    - `app.config.ts` : `APP_SLUG` (`<nom-app>`), `DISPLAY_NAME` (nom affiché en
-     français), `PACKAGE` (`com.studio_outlap.<nomapp>`, sans tiret) ;
+     français), `DEV_DISPLAY_NAME` (nom de la variante DEV, le même que sa fiche Google Play),
+     `PACKAGE` (`com.studio_outlap.<nomapp>`, sans tiret) ;
    - `test/app-config.test.ts` : l'identifiant attendu (`templateapp` → `<nomapp>`) ;
    - `src/store.ts` : `STORE_KEY` → `<nom-app>.state.v1` ;
    - `src/style.ts` : la couleur principale ;
