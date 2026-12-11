@@ -64,6 +64,10 @@ jobs:
     needs: [detecter, verifier]
     if: needs.detecter.outputs.aucune == 'non'
     runs-on: ubuntu-latest
+    # « oui » si l'AAB a été fabriqué (secrets de la clé d'envoi présents) : même valeur pour
+    # toutes les apps, relue par le job « play ».
+    outputs:
+      aab: ${{ steps.cle.outputs.ok }}
     strategy:
       fail-fast: false
       matrix:
@@ -330,7 +334,8 @@ jobs:
   play:
     name: Envoyer ${{ matrix.app.displayName }} sur Google Play (test interne DEV)
     needs: [detecter, construire]
-    if: needs.detecter.outputs.aucune == 'non' && vars.PLAY_DEV_ENVOI == 'oui' && github.ref == 'refs/heads/develop'
+    # Pas d'AAB (clé d'envoi pas encore dans les secrets) : rien à envoyer, le job est sauté.
+    if: needs.detecter.outputs.aucune == 'non' && needs.construire.outputs.aab == 'oui' && vars.PLAY_DEV_ENVOI == 'oui' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     permissions:
       contents: read

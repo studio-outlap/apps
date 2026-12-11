@@ -163,7 +163,7 @@ jobs:
           service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
-          access_token_lifetime: 900s
+          access_token_lifetime: 3600s
           create_credentials_file: false
 
       - name: Lire, comparer et envoyer les fiches

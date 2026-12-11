@@ -518,7 +518,8 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
      a. Ouvrir https://shell.cloud.google.com en étant connecté avec `dev@studio-outlap.com`.
      b. Récupérer le script : taper
         `curl -fsSLO https://raw.githubusercontent.com/studio-outlap/apps/develop/scripts/creer-acces-sans-cle.sh`
-        puis Entrée (ou menu ⋮ → « Importer » et choisir le fichier).
+        puis Entrée. Le fichier n'est sur `develop` qu'une fois la PR #20 fusionnée ; si le dépôt
+        devient privé, cette commande ne marche plus : menu ⋮ → « Importer » et choisir le fichier.
      c. Taper `bash creer-acces-sans-cle.sh` puis Entrée. Si Google demande une autorisation,
         cliquer « Autoriser ». Le script active les API nécessaires (dont « Google Play Android
         Developer API »), crée le pool `github-actions` et le fournisseur `studio-outlap-apps`,
