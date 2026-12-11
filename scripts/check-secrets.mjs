@@ -110,14 +110,23 @@ function collect(dir) {
   // tous les tags locaux, pas seulement la branche courante (`git push --all`, `--tags`,
   // `git push origin autre-branche`…). Ils partiraient dans l'historique même si un commit
   // plus récent les retire.
-  const UNPUSHED = ['--branches', '--tags', '--not', '--remotes'];
+  // HEAD compris : un commit fait sur une tête détachée (`git push origin HEAD:x`).
+  const UNPUSHED = ['HEAD', '--branches', '--tags', '--not', '--remotes'];
+  // Un commit de fusion n'affiche aucun changement par défaut : on le compare à son premier
+  // parent, pour voir ce qu'il ajoute (y compris un fichier ajouté pendant la fusion).
+  const MERGES = '--diff-merges=first-parent';
   const unpushed = hasHead ? lines(git(root, 'rev-list', ...UNPUSHED)).length : 0;
   const dirty = hasHead && git(root, 'status', '--porcelain').trim() !== '';
 
   if (unpushed > 0 || dirty) {
     if (unpushed > 0) {
-      names(git(root, 'log', '-z', '--name-only', '--format=', ...UNPUSHED)).forEach(addName);
-      addedLines(git(root, 'log', '-p', '--text', '--no-color', '--format=', ...UNPUSHED), items);
+      names(git(root, 'log', '-z', '--name-only', MERGES, '--format=', ...UNPUSHED)).forEach(
+        addName,
+      );
+      addedLines(
+        git(root, 'log', '-p', '--text', '--no-color', MERGES, '--format=', ...UNPUSHED),
+        items,
+      );
     }
     // Modifications pas encore commitées (indexées ou non), qui peuvent l'être dans la même
     // commande (ex. `git add . && git commit && git push`).

@@ -359,7 +359,7 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token, fichier de compte
   de service) n'est commité. C'est automatique : `scripts/check-secrets.mjs` contrôle tous les
-  commits locaux absents de GitHub (toutes branches et tags, pour `--all` ou `--tags`), plus ce
+  commits locaux absents de GitHub (tête détachée, toutes branches et tags, fusions comprises), plus ce
   qui n'est pas encore commité : fichiers interdits (binaires et noms spéciaux compris) et
   contenus qui ressemblent à un secret. Renforcé le 11/12/2026 après la revue de sécurité
   automatique (une clé binaire ajoutée de force, ou un secret sur une autre branche, passaient).
