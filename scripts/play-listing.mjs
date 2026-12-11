@@ -139,17 +139,24 @@ function trouverApp(app) {
 
 // ---------------------------------------------------------------- Google Play
 
-/** Explication en français simple des refus les plus courants. */
-function aide(status, message) {
+/** Explication en français simple des refus les plus courants (pkg : identifiant de l'app). */
+function aide(status, message, pkg = '') {
   if (status === 401) {
     return 'Jeton Google refusé ou expiré : vérifie les variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT.';
   }
   if (status === 403) {
+    const droits = pkg.endsWith('.test')
+      ? '« Afficher les informations sur l’application », « Publier des applications dans les ' +
+        'canaux de test » et « Gérer la présence sur le Play Store »'
+      : // App PROD : fiche seulement, jamais de droit de publication.
+        '« Afficher les informations sur l’application » et « Gérer la présence sur le Play ' +
+        'Store » (fiche seulement : ne coche JAMAIS « Publier des applications dans les canaux ' +
+        'de test » ni aucun droit de publication sur l’app PROD)';
     return (
       'Le compte de service n’a pas les droits sur cette app. Play Console → Utilisateurs et ' +
-      'autorisations → le compte de service → cette app : « Afficher les informations sur ' +
-      'l’application », « Publier des applications dans les canaux de test » et « Gérer la ' +
-      'présence sur le Play Store ». Vérifie aussi que l’API Google Play Android Developer est activée.'
+      `autorisations → le compte de service → cette app : ${droits}. Un droit qui vient d’être ` +
+      'coché peut mettre quelques minutes à s’appliquer. Vérifie aussi que l’API Google Play ' +
+      'Android Developer est activée.'
     );
   }
   if (status === 404 || /package not found/i.test(message)) {
@@ -193,7 +200,9 @@ function client(pkg, token) {
     }
     if (!r.ok) {
       const msg = j.error?.message ?? texte.slice(0, 300);
-      const e = new Arret(`Google Play a répondu ${r.status} : ${msg}\n${aide(r.status, msg)}`);
+      const e = new Arret(
+        `Google Play a répondu ${r.status} : ${msg}\n${aide(r.status, msg, pkg)}`,
+      );
       e.status = r.status;
       e.googleMessage = msg;
       throw e;
