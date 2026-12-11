@@ -70,7 +70,8 @@ jobs:
             if [ "$REF" != "refs/heads/develop" ]; then
               echo "::error::Test fermé PROD : lance le workflow sur la branche develop (pas $REF). Rien n'a été fait."; exit 1
             fi
-            if ! printf '%s' "$APP_PROD" | grep -Eq '^[a-z0-9-]+$'; then
+            # Toute la valeur (pas ligne par ligne, comme grep) : un retour à la ligne est refusé.
+            if ! [[ "$APP_PROD" =~ ^[a-z0-9-]+$ ]]; then
               echo "::error::Nom d'app invalide : « $APP_PROD »."; exit 1
             fi
             PROD=$(node scripts/list-apps.mjs | APP_PROD="$APP_PROD" node -e "
@@ -439,11 +440,12 @@ jobs:
               V=1.0.0
             fi
           fi
-          if ! printf '%s' "$V" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          # Toute la valeur (pas ligne par ligne, comme grep) : un retour à la ligne est refusé.
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Version invalide : « $V » (attendu : X.Y.Z)."; exit 1
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
-          echo "Version PROD : $V (versionCode ${{ github.run_number }})"
+          echo "Version PROD : $V (versionCode $GITHUB_RUN_NUMBER)"
 
       - name: Préparer le projet Android
         working-directory: ${{ matrix.app.dir }}
@@ -480,6 +482,7 @@ jobs:
         env:
           ATTENDU: ${{ vars.PLAY_UPLOAD_KEY_SHA256 }}
           SLUG: ${{ matrix.app.slug }}
+          VERSION: ${{ steps.v.outputs.version }}
         run: |
           AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -1)
           if [ -z "$AAB" ]; then echo "::error::Aucun AAB produit."; exit 1; fi
@@ -491,14 +494,14 @@ jobs:
             exit 1
           fi
           PKG=$(grep -m1 "applicationId" app/build.gradle | sed -E "s/.*applicationId[ ]+['\"]([^'\"]+)['\"].*/\1/")
-          if ! printf '%s' "$PKG" | grep -Eq '^com\.studio_outlap\.[a-z0-9]+$'; then
+          if ! [[ "$PKG" =~ ^com\.studio_outlap\.[a-z0-9]+$ ]]; then
             echo "::error::Identifiant inattendu pour la variante PROD : $PKG"; exit 1
           fi
           D="${{ github.workspace }}/aab-prod"
           mkdir -p "$D"
-          cp "$AAB" "$D/$SLUG-${{ steps.v.outputs.version }}.aab"
+          cp "$AAB" "$D/$SLUG-$VERSION.aab"
           echo "$PKG" > "$D/paquet.txt"
-          echo "${{ steps.v.outputs.version }}" > "$D/version.txt"
+          echo "$VERSION" > "$D/version.txt"
           echo "dossier=$D" >> "$GITHUB_OUTPUT"
 
       - name: Nettoyer la clé

@@ -386,6 +386,44 @@ describe('build-test.yml : test fermé PROD', () => {
     expect(detect({ ...main, PROD_TEST: 'essai', REF: 'refs/heads/main' }).code).toBe(1);
     // Nom d'app invalide ou inconnu : refusé.
     expect(detect({ ...main, PROD_TEST: 'essai', APP_PROD: 'x;rm' }).code).toBe(1);
+    // Un retour à la ligne ne contourne pas le contrôle (toute la valeur est vérifiée).
+    expect(detect({ ...main, PROD_TEST: 'essai', APP_PROD: 'the-five-crowns\nx' }).code).toBe(1);
     expect(detect({ ...main, PROD_TEST: 'essai', APP_PROD: 'inconnue' }).code).toBe(1);
+  });
+
+  it('l’étape « Version PROD » refuse une version mal formée, même sur plusieurs lignes', () => {
+    const lignes = texte.split('\n');
+    const fab = lignes.findIndex((l) => l === '  prod-construire:');
+    const debut = lignes.findIndex((l, i) => i > fab && l.trim() === 'id: v');
+    const run = lignes.findIndex((l, i) => i > debut && l.trim() === 'run: |');
+    const corps: string[] = [];
+    for (const l of lignes.slice(run + 1)) {
+      if (l.trim() && !l.startsWith(' '.repeat(10))) break;
+      corps.push(l.slice(10));
+    }
+    const version = (demandee: string) => {
+      const sortie = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'ver-')), 'o');
+      fs.writeFileSync(sortie, '');
+      try {
+        execFileSync('bash', ['-e', '-c', corps.join('\n')], {
+          cwd: root,
+          stdio: 'pipe',
+          env: {
+            PATH: process.env.PATH!,
+            GITHUB_OUTPUT: sortie,
+            GITHUB_RUN_NUMBER: '30',
+            DEMANDEE: demandee,
+            SLUG: 'the-five-crowns',
+          },
+        });
+        return fs.readFileSync(sortie, 'utf8');
+      } catch {
+        return 'refusé';
+      }
+    };
+    expect(version('1.2.3')).toBe('version=1.2.3\n');
+    expect(version('1.2.3\nautre=x')).toBe('refusé');
+    expect(version('1.2')).toBe('refusé');
+    expect(version('')).toMatch(/^version=\d+\.\d+\.\d+\n$/);
   });
 });
