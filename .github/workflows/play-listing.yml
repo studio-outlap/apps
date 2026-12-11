@@ -1,0 +1,311 @@
+name: Fiches Play Store
+
+# Envoie les fiches Play Store (textes fr/en, icône, image de présentation, captures) de
+# apps/<type>/<nom-app>/play-store/ par l'API Google Play Developer (CLAUDE.md §12).
+# Ne touche jamais aux versions ni aux pistes : seulement à la fiche.
+#
+# - À chaque push sur develop qui modifie un dossier play-store/ (ou ce workflow, ou son
+#   script : toutes les fiches), les DEUX fiches sont traitées :
+#     DEV  (fiche « … DEV », identifiant ….test) : envoi réel si PLAY_FICHES_DEV_ENVOI = « oui » ;
+#     PROD (identifiant sans .test, fiche-prod.md) : envoi réel si PLAY_FICHES_PROD_ENVOI = « oui ».
+#   Sinon, essai à blanc (lecture seule). « Re-run all jobs » relance le dernier passage.
+# - À la main (onglet Actions → Run workflow, une fois ce fichier présent sur main) : une
+#   variante et un mode ; l'envoi PROD exige en plus le propriétaire, PLAY_FICHES_PROD_ENVOI
+#   = « oui » et l'identifiant de l'app PROD recopié dans « confirmation ».
+# - Jamais de version, de piste ni de mise en production : le compte de service n'a d'ailleurs,
+#   sur l'app PROD, aucun droit de publier une version (CLAUDE.md §12).
+# - Chaque envoi lit d'abord la fiche en ligne, n'écrit que ce qui a changé, puis la relit
+#   pour vérifier qu'elle correspond au dépôt. Le mode « essai » n'écrit rien.
+# - Accès à Google sans clé (Workload Identity Federation) : variables PLAY_WIF_PROVIDER et
+#   PLAY_SERVICE_ACCOUNT ; seuls les jobs « fiches » et « etat » ont la permission id-token: write.
+# - État de la piste « alpha » (test fermé) de chaque app PROD, toutes les heures, en LECTURE
+#   SEULE (tracks.releases.list) : le déclencheur « schedule » tourne sur main, où Google refuse
+#   la connexion ; le job « relance » relance donc ce workflow sur develop (mode « etat »). Le job
+#   « etat » lit Google, le job « etat-fiche » écrit le résultat dans la fiche GitHub (issue)
+#   étiquetée « etat-play », que le cockpit lit. Jamais la piste Production, aucune écriture.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'apps/*/*/play-store/**'
+      - 'scripts/play-listing.mjs'
+      - '.github/workflows/play-listing.yml'
+  schedule:
+    # Toutes les heures, à la 23e minute (les heures pile sont encombrées chez GitHub).
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Nom technique de l'app (ex. the-five-crowns)"
+        required: true
+        default: the-five-crowns
+        type: string
+      variante:
+        description: 'Fiche à mettre à jour'
+        required: true
+        default: dev
+        type: choice
+        options: [dev, prod]
+      mode:
+        description: 'essai = lire et comparer sans rien écrire ; envoi = écrire sur Google Play ; etat = état de la piste alpha (lecture seule)'
+        required: true
+        default: essai
+        type: choice
+        options: [essai, envoi, etat]
+      confirmation:
+        description: "PROD + envoi seulement : recopier l'identifiant de l'app PROD (ex. com.studio_outlap.thefivecrowns)"
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  # Le contrôle horaire a son propre groupe : il n'annule jamais un envoi de fiche en attente.
+  group: play-listing-${{ (github.event_name == 'schedule' || inputs.mode == 'etat') && 'etat' || 'fiches' }}
+  cancel-in-progress: false
+
+jobs:
+  # 0. Contrôle horaire : sur main (schedule), aucun accès à Google ; relance seulement ce
+  # workflow sur develop en mode « etat » (lecture seule).
+  relance:
+    name: Relancer le contrôle sur develop
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Relancer « Fiches Play Store » sur develop (mode etat)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh api -X POST "repos/$GH_REPO/actions/workflows/play-listing.yml/dispatches" \
+            -f ref=develop -f 'inputs[mode]=etat' -f 'inputs[variante]=prod' -f 'inputs[app]=the-five-crowns'
+
+  # 1. Décider quoi faire (sans aucun accès à Google).
+  plan:
+    name: Quelles fiches ?
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.plan.outputs.ok }}
+      apps: ${{ steps.plan.outputs.apps }}
+      travaux: ${{ steps.plan.outputs.travaux }}
+      etat: ${{ steps.plan.outputs.etat }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - name: Que faire ?
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ACTEUR: ${{ github.actor }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+          AVANT: ${{ github.event.before }}
+          APRES: ${{ github.sha }}
+          IN_APP: ${{ inputs.app }}
+          IN_VARIANTE: ${{ inputs.variante }}
+          IN_MODE: ${{ inputs.mode }}
+          ENVOI_DEV: ${{ vars.PLAY_FICHES_DEV_ENVOI }}
+          ENVOI_PROD: ${{ vars.PLAY_FICHES_PROD_ENVOI }}
+          IN_CONFIRMATION: ${{ inputs.confirmation }}
+          FOURNISSEUR: ${{ vars.PLAY_WIF_PROVIDER }}
+          COMPTE: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          if [ "$REF" != "refs/heads/develop" ]; then
+            echo "::error::Fiches Play Store : seulement depuis develop (ici : $REF)."
+            exit 1
+          fi
+          # Contrôle de l'état (lecture seule) : pas de fiche à traiter.
+          if [ "$EVENT" = "workflow_dispatch" ] && [ "$IN_MODE" = "etat" ]; then
+            if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
+              echo "::error::Variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT absentes."
+              exit 1
+            fi
+            {
+              echo "ok=non"
+              echo "etat=oui"
+            } >> "$GITHUB_OUTPUT"
+            echo "État de la piste alpha (lecture seule)."
+            exit 0
+          fi
+          if [ "$ENVOI_DEV" = "oui" ]; then MODE_DEV=envoi; else MODE_DEV=essai; fi
+          if [ "$ENVOI_PROD" = "oui" ]; then MODE_PROD=envoi; else MODE_PROD=essai; fi
+          if [ "$EVENT" = "push" ]; then
+            # Les deux fiches (DEV et PROD), chacune envoyée seulement si sa variable vaut « oui ».
+            TRAVAUX="dev:$MODE_DEV prod:$MODE_PROD"
+            if echo "$AVANT" | grep -qE '^0+$'; then
+              FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
+            else
+              # Commit précédent inconnu (develop réécrit) : toutes les fiches.
+              FICHIERS=$(git diff --name-only "$AVANT" "$APRES" 2>/dev/null) || FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
+            fi
+            # Le script ou ce workflow a changé : toutes les fiches sont revérifiées.
+            if echo "$FICHIERS" | grep -qE '^(scripts/play-listing\.mjs|\.github/workflows/play-listing\.yml)$'; then
+              FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
+            fi
+            APPS=$(echo "$FICHIERS" | grep -oE '^apps/[^/]+/[^/]+/play-store/' | cut -d/ -f3 | sort -u | tr '\n' ' ')
+          else
+            if ! echo "$IN_APP" | grep -qE '^[a-z0-9-]+$'; then
+              echo "::error::Nom d'app invalide : « $IN_APP »."
+              exit 1
+            fi
+            APPS="$IN_APP"
+            if [ "$IN_VARIANTE" = "prod" ] && [ "$IN_MODE" = "envoi" ]; then
+              if [ "$ACTEUR" != "$PROPRIETAIRE" ]; then
+                echo "::error::Seul le propriétaire du dépôt ($PROPRIETAIRE) peut envoyer une fiche PROD."
+                exit 1
+              fi
+              if [ "$ENVOI_PROD" != "oui" ] || [ -z "$IN_CONFIRMATION" ]; then
+                echo "::error::Envoi de la fiche PROD : il faut la variable PLAY_FICHES_PROD_ENVOI = « oui » et l'identifiant PROD recopié dans « confirmation »."
+                exit 1
+              fi
+            fi
+            TRAVAUX="$IN_VARIANTE:$IN_MODE"
+          fi
+          if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
+            echo "::notice::Variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT absentes (accès sans clé pas encore configuré) : fiches non envoyées."
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${APPS// /}" ]; then
+            echo "::notice::Aucune fiche modifiée."
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" = "push" ]; then
+            [ "$MODE_DEV" = "essai" ] && echo "::notice::Fiche DEV : PLAY_FICHES_DEV_ENVOI différente de « oui », essai à blanc seulement (rien n'est écrit)."
+            [ "$MODE_PROD" = "essai" ] && echo "::notice::Fiche PROD : PLAY_FICHES_PROD_ENVOI différente de « oui », essai à blanc seulement (rien n'est écrit)."
+          fi
+          {
+            echo "ok=oui"
+            echo "apps=$APPS"
+            echo "travaux=$TRAVAUX"
+          } >> "$GITHUB_OUTPUT"
+          echo "Apps : $APPS · fiches : $TRAVAUX"
+
+  # 2. Lire, comparer et envoyer. Seul ce job peut demander un jeton d'identité GitHub (OIDC),
+  # échangé contre un accès Google temporaire au compte de service, sans clé : seulement pour
+  # ce dépôt, la branche develop et ce workflow (scripts/creer-acces-sans-cle.sh).
+  fiches:
+    name: Fiches Play Store (${{ needs.plan.outputs.travaux }})
+    needs: plan
+    if: needs.plan.outputs.ok == 'oui'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - name: Connexion à Google sans clé
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 3600s
+          create_credentials_file: false
+
+      - name: Lire, comparer et envoyer les fiches
+        env:
+          APPS: ${{ needs.plan.outputs.apps }}
+          TRAVAUX: ${{ needs.plan.outputs.travaux }}
+          CONFIRMATION_PROD: ${{ inputs.confirmation }}
+          PLAY_FICHES_PROD_ENVOI: ${{ vars.PLAY_FICHES_PROD_ENVOI }}
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          ECHEC=0
+          for APP in $APPS; do
+            for T in $TRAVAUX; do
+              VARIANTE="${T%%:*}"
+              MODE="${T#*:}"
+              echo "::group::$APP ($VARIANTE, $MODE)"
+              node scripts/play-listing.mjs --app "$APP" --variante "$VARIANTE" --mode "$MODE" || ECHEC=1
+              echo "::endgroup::"
+            done
+          done
+          exit $ECHEC
+
+  # 3. État de la piste « alpha » de chaque app PROD, en lecture seule (tracks.releases.list).
+  # Seul job de ce contrôle qui peut demander un jeton d'identité GitHub (OIDC), sans clé.
+  etat:
+    name: État Google Play (piste alpha, lecture seule)
+    needs: plan
+    if: needs.plan.outputs.etat == 'oui' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      json: ${{ steps.lire.outputs.json }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - name: Connexion à Google sans clé
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 600s
+          create_credentials_file: false
+
+      - name: Lire l'état (lecture seule)
+        id: lire
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: |
+          node scripts/play-etat.mjs lire --sortie "$RUNNER_TEMP/etat-play.json"
+          echo "json=$(cat "$RUNNER_TEMP/etat-play.json")" >> "$GITHUB_OUTPUT"
+
+  # 4. Écrire l'état dans la fiche GitHub « État Google Play » (sans aucun accès à Google).
+  etat-fiche:
+    name: Fiche « État Google Play »
+    needs: [plan, etat]
+    # Même si la lecture a échoué (la fiche le dit), mais pas si le passage a été annulé.
+    if: ${{ !cancelled() && needs.plan.outputs.etat == 'oui' && github.ref == 'refs/heads/develop' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+      - name: Mettre à jour la fiche
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ETAT_JSON: ${{ needs.etat.outputs.json }}
+          LIEN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          F="$RUNNER_TEMP/etat-play.json"
+          if [ -n "$ETAT_JSON" ]; then printf '%s' "$ETAT_JSON" > "$F"; fi
+          node scripts/play-etat.mjs fiche --entree "$F" --lien "$LIEN" > "$RUNNER_TEMP/fiche.md"
+          gh label create "etat-play" --color 5319E7 --description "État Google Play (automatique)" 2>/dev/null || true
+          N=$(gh issue list --label etat-play --state open --json number --jq '.[0].number')
+          if [ -n "$N" ]; then
+            gh issue edit "$N" --body-file "$RUNNER_TEMP/fiche.md"
+            echo "Fiche #$N mise à jour."
+          else
+            gh issue create --title "État Google Play (test fermé)" --label etat-play --body-file "$RUNNER_TEMP/fiche.md"
+          fi
