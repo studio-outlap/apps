@@ -22,7 +22,9 @@ import { pathToFileURL } from 'node:url';
 
 const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const appDir = path.join(root, 'apps/game/the-five-crowns');
-const out = path.join(appDir, 'play-store/images');
+const final = path.join(appDir, 'play-store/images');
+// Fabriqué à côté, puis mis à la place de l'ancien dossier seulement si tout a réussi.
+const out = `${final}.nouveau`;
 const require = createRequire(import.meta.url);
 
 function loadPlaywright() {
@@ -38,11 +40,18 @@ const { chromium } = loadPlaywright();
 // Polices de l'app (Fredoka pour les titres, DM Sans pour le texte), et celle du bandeau
 // « TEST » de l'icône de l'app, pour que le bandeau « DEV » lui ressemble.
 const font = (p) => pathToFileURL(path.join(root, 'node_modules', p)).href;
+const BAND_FONT = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf';
+if (!fs.existsSync(BAND_FONT)) {
+  console.error(
+    `Police introuvable : ${BAND_FONT} (DejaVu Sans Bold). Lance le script dans Claude Code.`,
+  );
+  process.exit(1);
+}
 const FONTS = `
 @font-face { font-family: Fredoka; font-weight: 700; src: url(${font('@expo-google-fonts/fredoka/700Bold/Fredoka_700Bold.ttf')}); }
 @font-face { font-family: Fredoka; font-weight: 600; src: url(${font('@expo-google-fonts/fredoka/600SemiBold/Fredoka_600SemiBold.ttf')}); }
 @font-face { font-family: DMSans; font-weight: 500; src: url(${font('@expo-google-fonts/dm-sans/500Medium/DMSans_500Medium.ttf')}); }
-@font-face { font-family: Band; font-weight: 700; src: url(file:///usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf); }
+@font-face { font-family: Band; font-weight: 700; src: url(${pathToFileURL(BAND_FONT).href}); }
 * { margin: 0; padding: 0; box-sizing: border-box; }`;
 
 // Couleurs reprises de l'icône (fond violet, bandeau rouge) et du thème sombre de l'app.
@@ -178,9 +187,11 @@ const STEPS = (lang) => {
   const text = (t) => (pg) => pg.getByText(t, { exact: true }).first().click();
   const label = (t) => (pg) => pg.getByLabel(t).first().click();
   const last = (t) => (pg) => pg.getByText(t, { exact: true }).last().click();
+  // Dernière étape : attendre qu'un texte de l'écran voulu soit affiché.
+  const see = (t) => (pg) => pg.getByText(t, { exact: true }).last().waitFor();
   const game = text(NAMES[lang]['En cours']);
   return {
-    classement: [game],
+    classement: [game, see(g['enter'].replace('{n}', '6'))],
     saisie: [
       game,
       label(g['aria.enter'].replace('{n}', '6')),
@@ -188,12 +199,13 @@ const STEPS = (lang) => {
       last('K'),
       last('7'),
       last('5'),
+      see(g['cardsN'].replace('{n}', '3').replace('{max}', '8')),
     ],
-    stats: [game, text(g['tab.stats'])],
-    accueil: [],
-    groupe: [text(s['home.players']), text(NAMES[lang].Famille ?? 'Famille')],
-    cartes: [text(g['home.rc']), text(g['rc.cards'])],
-    tableau: [game, text(g['tab.table'])],
+    stats: [game, text(g['tab.stats']), see(g['stats.chart'])],
+    accueil: [see(s['home.hist'])],
+    groupe: [text(s['home.players']), text(NAMES[lang].Famille ?? 'Famille'), see(s['byplayer'])],
+    cartes: [text(g['home.rc']), text(g['rc.cards']), see(g['rc.suits'])],
+    tableau: [game, text(g['tab.table']), see(g['th.round'])],
   };
 };
 
@@ -298,5 +310,11 @@ try {
   fs.rmSync(web, { recursive: true, force: true });
   fs.rmSync(tmp, { recursive: true, force: true });
 }
-console.log(`Images dans ${path.relative(root, out)} (${failed} échec(s)).`);
-process.exit(failed ? 1 : 0);
+if (failed) {
+  fs.rmSync(out, { recursive: true, force: true });
+  console.error(`${failed} échec(s) : les anciennes images sont gardées telles quelles.`);
+  process.exit(1);
+}
+fs.rmSync(final, { recursive: true, force: true });
+fs.renameSync(out, final);
+console.log(`Images dans ${path.relative(root, final)}.`);
