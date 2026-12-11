@@ -239,7 +239,7 @@ jobs:
   # (OIDC), sans clé. Léger : Node du runner, seulement les fichiers lus par play-etat.mjs.
   etat:
     name: État Google Play (piste alpha, lecture seule)
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'etat'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'etat' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

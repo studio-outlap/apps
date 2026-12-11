@@ -197,6 +197,7 @@ describe('play-listing.yml : contrôle de l’état toutes les 4 heures', () => 
   it('« etat » lit Google sans rien écrire ; « etat-fiche » écrit la fiche sans accès Google', () => {
     const etat = job('etat', 'etat-fiche');
     expect(etat).toContain('if [ "$REF" != "refs/heads/develop" ]; then');
+    expect(etat).toContain("inputs.mode == 'etat' && github.ref == 'refs/heads/develop'");
     expect(etat).toContain('node scripts/play-etat.mjs lire');
     expect(etat).not.toMatch(/issues: write|play-listing\.mjs/);
     const fiche = job('etat-fiche', null);
