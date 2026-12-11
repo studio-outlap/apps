@@ -21,7 +21,8 @@
  *   - Mode envoi : la variable PLAY_PROD_TEST_ENVOI doit valoir « oui » (réglage GitHub du
  *     propriétaire), sinon refus avant tout appel.
  *   - Seules adresses autorisées : modification (ouvrir, valider, abandonner), pistes de test,
- *     testeurs, téléversement d'AAB. Rien d'autre (fiche, APK, etc.).
+ *     testeurs, téléversement d'AAB, et en lecture seule (GET) la liste des versions des pistes
+ *     internal et alpha avec leur état d'examen (tracks.releases.list). Rien d'autre.
  *
  * Accès à Google SANS CLÉ (Workload Identity Federation, CLAUDE.md §12) : jeton temporaire
  * dans PLAY_ACCESS_TOKEN, jamais affiché. Aucune dépendance : appels avec fetch.
@@ -57,6 +58,12 @@ const GROUPE = /^[a-z0-9._-]+@studio-outlap\.com$/;
 const CHEMIN_TEST =
   /^\/edits(?:\/[A-Za-z0-9_-]+(?::commit(?:\?changesNotSentForReview=true)?|\/tracks(?:\/[a-z0-9_-]+)?|\/testers\/[a-z0-9_-]+|\/bundles\?uploadType=media)?)?$/;
 
+/**
+ * Seule adresse hors modification : la liste des versions d'une piste de test, avec leur état
+ * d'examen (applications.tracks.releases.list), en LECTURE seulement (GET).
+ */
+const CHEMIN_VERSIONS = /^\/tracks\/(?:internal|alpha)\/releases$/;
+
 function aide(status, message) {
   if (status === 401) {
     return 'Jeton Google refusé ou expiré : vérifie les variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT.';
@@ -78,7 +85,8 @@ function aide(status, message) {
 
 function client(pkg, token) {
   return async (methode, chemin, { corps, fichier } = {}) => {
-    if (!CHEMIN_TEST.test(chemin) || PRODUCTION.test(chemin)) {
+    const permis = CHEMIN_TEST.test(chemin) || (methode === 'GET' && CHEMIN_VERSIONS.test(chemin));
+    if (!permis || PRODUCTION.test(chemin)) {
       stop(`Appel refusé (hors pistes de test) : ${methode} ${chemin}`);
     }
     const prefixe = fichier ? `${API}/upload` : API;
@@ -134,6 +142,27 @@ async function lire(appel, edit, piste) {
     }
   }
   return { tracks, cible, groupes };
+}
+
+/**
+ * État des versions de la piste chez Google (examen, publication), sans ouvrir de
+ * modification. Lecture seule ; un refus est affiché tel quel, sans arrêter le reste.
+ */
+async function etatVersions(appel, piste) {
+  const l = [`**État des versions de la piste « ${piste} » (tracks.releases.list, lecture)**`];
+  try {
+    const r = await appel('GET', `/tracks/${piste}/releases`);
+    const versions = r.releases ?? [];
+    if (!versions.length) l.push('- aucune version');
+    for (const v of versions) {
+      const codes = (v.versionCodes ?? []).join(', ') || '—';
+      l.push(`- ${v.releaseName ?? v.name ?? '?'} (codes ${codes}) : ${JSON.stringify(v)}`);
+    }
+  } catch (e) {
+    if (!(e instanceof Arret)) throw e;
+    l.push(`- ⚠️ refusé : ${e.message.split('\n')[0]}`);
+  }
+  afficher(l.join('\n') + '\n');
 }
 
 async function valider(appel, edit) {
@@ -194,6 +223,7 @@ async function main() {
   if (compte) console.log(`Compte de service : ${compte}`);
 
   // ---- Lecture (les deux modes).
+  await etatVersions(appel, piste);
   const { id: edit } = await appel('POST', '/edits');
   let ouverte = true;
   try {

@@ -27,7 +27,8 @@ type Etat = {
 };
 
 /** Faux Google Play : pistes, testeurs, AAB ; l'AAB factice contient son versionCode en texte. */
-function fauxGoogle(etat: Etat, opts: { premierRefuse?: boolean } = {}) {
+type Opts = { premierRefuse?: boolean; versionsRefusees?: boolean };
+function fauxGoogle(etat: Etat, opts: Opts = {}) {
   const edits = new Map<string, Etat>();
   const journal: string[] = [];
   let n = 0;
@@ -43,6 +44,22 @@ function fauxGoogle(etat: Etat, opts: { premierRefuse?: boolean } = {}) {
       };
       const err = (status: number, message: string) => send(status, { error: { message } });
       if (req.headers.authorization !== 'Bearer jeton') return err(401, 'non connecté');
+      // tracks.releases.list (hors modification) : versions d'une piste et leur état.
+      const v = /^\/androidpublisher\/v3\/applications\/([^/]+)\/tracks\/([^/]+)\/releases$/.exec(
+        url.pathname,
+      );
+      if (v) {
+        journal.push(`${req.method} /tracks/${v[2]}/releases`);
+        if (v[1] !== PROD) return err(404, 'Package not found');
+        if (opts.versionsRefusees) return err(403, 'The caller does not have permission');
+        return send(200, {
+          releases: (etat.tracks[v[2]!] ?? []).map((r) => ({
+            releaseName: r.name,
+            versionCodes: r.versionCodes,
+            releaseLifecycleState: 'IN_REVIEW',
+          })),
+        });
+      }
       const m = /^(\/upload)?\/androidpublisher\/v3\/applications\/([^/]+)\/edits(.*)$/.exec(
         url.pathname,
       );
@@ -145,7 +162,7 @@ const depart = (): Etat => ({
 async function avec(
   etat: Etat,
   fn: (env: Record<string, string>, g: ReturnType<typeof fauxGoogle>) => Promise<void>,
-  opts?: { premierRefuse?: boolean },
+  opts?: Opts,
 ) {
   const g = fauxGoogle(etat, opts);
   await new Promise<void>((ok) => g.server.listen(0, '127.0.0.1', ok));
@@ -162,7 +179,7 @@ const seulementTest = (journal: string[]) => {
   for (const appel of journal) {
     expect(appel).not.toMatch(/production/i);
     expect(appel).toMatch(
-      /^(GET|POST|PUT|DELETE) (\/upload)?(|\/\d+(:commit|\/tracks(\/[a-z0-9_-]+)?|\/testers\/[a-z0-9_-]+|\/bundles\?uploadType=media)?)$/,
+      /^(GET \/tracks\/(internal|alpha)\/releases|(GET|POST|PUT|DELETE) (\/upload)?(|\/\d+(:commit|\/tracks(\/[a-z0-9_-]+)?|\/testers\/[a-z0-9_-]+|\/bundles\?uploadType=media)?))$/,
     );
   }
 };
@@ -199,6 +216,35 @@ describe('test fermé PROD (scripts/play-test-prod.mjs)', () => {
       const r = await lancer(args({ 'version-code': '12', aab: aab(12) }), env);
       expect(r.out).toContain('versionCode 12 trop petit');
     });
+  });
+
+  it('essai : lit l’état des versions de la piste (tracks.releases.list), en lecture seule', async () => {
+    const etat = depart();
+    const avant = structuredClone(etat);
+    await avec(etat, async (env, g) => {
+      const r = await lancer(args(), env);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('État des versions de la piste « alpha »');
+      expect(r.out).toContain('1.0.2 (codes 12)');
+      expect(r.out).toContain('IN_REVIEW');
+      expect(g.journal[0]).toBe('GET /tracks/alpha/releases');
+      expect(etat).toEqual(avant);
+    });
+  });
+
+  it('essai : un refus de tracks.releases.list est affiché tel quel, sans arrêter', async () => {
+    await avec(
+      depart(),
+      async (env) => {
+        const r = await lancer(args(), env);
+        expect(r.code).toBe(0);
+        expect(r.out).toContain(
+          '⚠️ refusé : Google Play a répondu 403 : The caller does not have permission',
+        );
+        expect(r.out).toContain('rien n’a été envoyé ni écrit');
+      },
+      { versionsRefusees: true },
+    );
   });
 
   it('envoi : refusé sans PLAY_PROD_TEST_ENVOI = oui, avant tout appel', async () => {
@@ -305,7 +351,11 @@ describe('test fermé PROD (scripts/play-test-prod.mjs)', () => {
 
   it('le script refuse toute adresse hors pistes de test, et la production partout', () => {
     const src = fs.readFileSync(path.join(root, 'scripts/play-test-prod.mjs'), 'utf8');
-    expect(src).toContain('!CHEMIN_TEST.test(chemin) || PRODUCTION.test(chemin)');
+    expect(src).toContain(
+      "CHEMIN_TEST.test(chemin) || (methode === 'GET' && CHEMIN_VERSIONS.test(chemin))",
+    );
+    expect(src).toContain('if (!permis || PRODUCTION.test(chemin))');
+    expect(src).toContain('const CHEMIN_VERSIONS = /^\\/tracks\\/(?:internal|alpha)\\/releases$/;');
     expect(src).toContain('if (PRODUCTION.test(body))');
     expect(src).not.toMatch(/\/listings|\/apks|['"`]production['"`]/);
   });
