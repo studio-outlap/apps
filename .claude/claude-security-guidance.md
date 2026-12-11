@@ -19,8 +19,8 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
   personnelle du propriétaire. Elle est créée par le propriétaire dans Google Cloud Shell
   (`scripts/creer-cle-envoi.sh`), **jamais** dans une session Claude Code ni dans le dépôt.
   La clé de distribution est créée et gardée par Google (Play App Signing).
-- L'ancienne clé `studio-outlap` (secrets `ANDROID_KEYSTORE_*`) ne signe plus que l'APK
-  provisoire du build TEST.
+- L'ancienne clé `studio-outlap` (secrets `ANDROID_KEYSTORE_*`) n'est plus utilisée depuis le
+  11/12/2026 (plus aucun APK, même provisoire) : aucun workflow ne doit la relire.
 - L'accès à Google Play se fait **sans aucune clé** (Workload Identity Federation, décision du
   propriétaire du 11/12/2026) : le job d'envoi reçoit de GitHub une attestation OIDC que Google
   échange contre un accès temporaire au compte de service `github-play@…`. Il n'existe **pas** de

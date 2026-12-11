@@ -160,12 +160,13 @@ Chaque app existe en deux variantes, construites à partir du même code
 
 > ⚠️ **État réel au 11/12/2026 — à lire avant tout :**
 > - `build-test.yml` fabrique la variante DEV à chaque push sur `develop` :
->   - l'**APK** (clé `studio-outlap`), téléchargeable 7 jours dans l'onglet Actions. **Provisoire** :
->     ces étapes seront supprimées dès que l'envoi vers Play aura fonctionné une fois ;
->   - l'**AAB** signé avec la **clé d'envoi**, dès que les secrets `PLAY_UPLOAD_KEYSTORE_*` existent
->     (sinon simple avis, le build continue), téléchargeable 7 jours dans l'onglet Actions ;
+>   - l'**AAB** signé avec la **clé d'envoi** (secrets `PLAY_UPLOAD_KEYSTORE_*` obligatoires : sans
+>     eux, le build s'arrête en erreur), téléchargeable 7 jours dans l'onglet Actions ;
 >   - l'**envoi sur Google Play**, piste `internal` de la fiche DEV uniquement, quand la variable
->     `PLAY_DEV_ENVOI` vaut `oui` (désactivé tant qu'elle n'existe pas).
+>     `PLAY_DEV_ENVOI` vaut `oui` (c'est le cas depuis le 11/12/2026 : TEST n°20, premier envoi
+>     automatique réussi, connexion sans clé). La version TEST s'installe **par le Play Store**.
+>   - **Plus d'APK** depuis le 11/12/2026 (étapes provisoires retirées une fois l'envoi vers Play
+>     vérifié sur un téléphone).
 > - Google refuse le **tout premier envoi** d'une app par l'API : le premier AAB de chaque fiche
 >   est envoyé **à la main** dans la Play Console (voir section 12), les suivants par le workflow.
 > - `promote-prod.yml` (`/valider`) est **arrêté** : il ne publie plus rien et répond seulement
@@ -369,18 +370,20 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
   - secrets `PLAY_UPLOAD_KEYSTORE_BASE64` et `PLAY_UPLOAD_KEYSTORE_PASSWORD`, empreinte publique
     dans la variable `PLAY_UPLOAD_KEY_SHA256` ;
   - copie de sauvegarde (fichier + mot de passe) conservée hors du dépôt par le propriétaire.
-- La clé `studio-outlap` ci-dessous ne signe plus que l'APK provisoire du build TEST.
-- Stockée uniquement dans les **secrets GitHub** (keystore en base64 + mots de passe).
-- **Jamais** dans le code ni dans l'historique git. Le dépôt est public.
-- Une **copie de sauvegarde** de la clé est conservée hors du dépôt par le propriétaire.
-- Clé créée le 07/12/2026, alias `studio-outlap`, RSA 4096, valable jusqu'au 24/04/2054.
-- Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
-  (clé `studio-outlap`, APK provisoire), `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_KEYSTORE_PASSWORD`
+- **Ancienne clé `studio-outlap`** : elle a signé les APK GitHub (jusqu'à la 1.0.2) et l'APK
+  provisoire du build TEST. **Plus utilisée depuis le 11/12/2026** (plus d'APK). Les secrets
+  `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD` et `ANDROID_KEY_ALIAS` ne servent plus :
+  le propriétaire peut les supprimer dans GitHub. Garder quand même la copie de sauvegarde hors
+  du dépôt. Clé créée le 07/12/2026, RSA 4096, valable jusqu'au 24/04/2054.
+- Toute clé : uniquement dans les **secrets GitHub** (keystore en base64 + mot de passe),
+  **jamais** dans le code ni dans l'historique git (le dépôt est public), avec une **copie de
+  sauvegarde** hors du dépôt chez le propriétaire.
+- Secrets GitHub attendus : `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_KEYSTORE_PASSWORD`
   (clé d'envoi). Aucun ne doit **jamais** être dans un fichier du dépôt. L'accès à Google Play
   ne demande **aucun secret** : Workload Identity Federation, avec deux simples variables
   (`PLAY_WIF_PROVIDER`, `PLAY_SERVICE_ACCOUNT`, voir section 6). Il n'existe pas de clé JSON de
   compte de service et il ne doit jamais en exister.
-- Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
+- Empreinte SHA-256 de l'ancienne clé `studio-outlap` : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token, fichier de compte
   de service) n'est commité. C'est automatique : `scripts/check-secrets.mjs` contrôle tous les
   commits locaux absents de GitHub (tête détachée, toutes branches et tags, fusions comprises), plus ce
@@ -454,18 +457,65 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 
 ## 8. Créer une nouvelle app
 
+Pour une nouvelle app, il n'y a **rien à refaire** côté Google Cloud : l'accès sans clé est
+donné au dépôt entier. La clé d'envoi et le compte de service servent aussi à toutes les apps.
+
+**Ce que fait Claude Code (dans le dépôt)**
 1. Demander le nom au propriétaire et lui proposer un nom technique en anglais
    + l'identifiant de package (voir « Règle de nommage » en section 4). Attendre sa réponse.
 2. Choisir le type (`game`, `tools`…) et copier `templates/app/` vers `apps/<type>/<nom-app>`.
-3. Définir le nom affiché et l'icône.
+3. Définir le nom affiché (PROD en français, DEV `<Nom anglais> DEV`) et l'icône.
 4. Brancher `packages/core` (thème, « À propos ») — déjà fait dans le modèle.
-5. Ajouter l'app à la liste de la section 10.
-6. Expliquer au propriétaire, étape par étape, ce qu'il doit créer lui-même :
-   les deux groupes Google (`<nom-app>@studio-outlap.com` et `<nom-app>-dev@studio-outlap.com`)
-   et les deux fiches dans la Play Console (PROD et `.test`), avec Play App Signing.
-7. Pousser sur `develop` : la première version TEST est fabriquée.
-8. Après validation, promouvoir en PROD (`<nom-app>-v1.0.0`), dans le test fermé du groupe PROD.
-9. Donner au propriétaire le lien d'invitation au test (Play Console) à envoyer à la famille.
+5. Préparer la fiche Play Store dans `apps/<type>/<nom-app>/play-store/` (`fiche-prod.md`,
+   `fiche-dev.md`, icônes 512 px, images de présentation, captures), avec un test comme
+   `apps/game/the-five-crowns/test/play-store.test.ts`. Ajouter la page de confidentialité de
+   l'app dans `site/studio-outlap.com/worker.js` (le propriétaire la déploie).
+6. Ajouter l'app à la liste de la section 10, puis travailler sur une branche et ouvrir une PR
+   vers `develop`.
+
+**Ce qui est automatique (une fois la PR fusionnée dans `develop`)**
+- « Build TEST » fabrique l'AAB DEV signé avec la clé d'envoi (artefact de 7 jours dans
+  l'onglet Actions), la pre-release et la fiche de validation.
+- L'envoi de l'AAB sur la piste `internal` de la fiche DEV : **il échoue au tout premier build
+  d'une nouvelle app** (Google refuse le 1er envoi par l'API, ou la fiche n'existe pas encore).
+  C'est normal : la fiche de validation passe en `etat:echec` ; il marche dès le build suivant,
+  après l'étape 3 ci-dessous.
+- « Fiches Play Store » remplit la fiche DEV (textes, icône, images, captures) dès que le
+  compte de service a ses droits sur cette app (étape 4 ci-dessous ; relancer le dernier
+  passage du workflow avec « Re-run all jobs », ou demander à Claude Code).
+
+**Ce que Thomas fait à la main** (Claude Code l'explique étape par étape au moment voulu)
+1. **Groupes Google** (admin `studio-outlap.com`) : `<nom-app>@studio-outlap.com` (famille,
+   PROD) et `<nom-app>-dev@studio-outlap.com` (lui, DEV).
+2. **Play Console** (`contact@studio-outlap.com`) → « Créer une application », deux fois :
+   la fiche DEV (`com.studio_outlap.<nomapp>.test`, nom `<Nom anglais> DEV`) et la fiche PROD
+   (`com.studio_outlap.<nomapp>`). L'identifiant n'est choisi qu'au premier AAB et ne change
+   plus jamais. Play App Signing : clé **gérée par Google**.
+3. **Premier AAB DEV, à la main** : onglet Actions → dernier « Build TEST » → télécharger
+   l'artefact `<nom-app>-dev-<n>-aab`, le dézipper → Play Console, fiche DEV → Tester →
+   Tests internes → Créer une version → déposer le `.aab`. Testeurs du test interne : le
+   groupe `<nom-app>-dev@studio-outlap.com`.
+4. **Droits du compte de service sur la nouvelle fiche DEV** : Play Console → « Utilisateurs
+   et autorisations » → `github-play@studio-outlap-play.iam.gserviceaccount.com` → onglet
+   « Autorisations de l'application » → « Ajouter une application » → la fiche DEV →
+   seulement : « Afficher les informations sur l'application et télécharger des rapports
+   groupés (lecture seule) », « Publier des applications dans les canaux de test », « Gérer la
+   présence sur le Play Store ». Rien d'autre, aucun droit de compte. La fiche PROD : plus
+   tard, avec son accord.
+5. **Questionnaires Google** (Play Console, fiche DEV puis PROD → « Contenu de l'application ») :
+   politique de confidentialité (lien `https://studio-outlap.com/<nom-app>/confidentialite`),
+   accès à l'app (aucune restriction), annonces (aucune), classification du contenu
+   (questionnaire), public cible, « Sécurité des données » (aucune donnée collectée ni
+   partagée), appli d'actualité (non), et les autres déclarations demandées ; catégorie de
+   l'app, coordonnées (e-mail `contact@studio-outlap.com`, site), pays. L'API ne fait rien
+   de tout cela.
+6. **Déployer la page de confidentialité** : coller `site/studio-outlap.com/worker.js` dans le
+   tableau de bord Cloudflare (`site/studio-outlap.com/README.md`).
+7. Installer la DEV depuis le Play Store (lien d'invitation du test interne), et tester.
+
+**Plus tard, seulement avec l'accord explicite du propriétaire** : la PROD (envoi dans le
+test fermé du groupe PROD, version `<nom-app>-v1.0.0`), puis donner aux testeurs le lien
+d'invitation au test (Play Console) à envoyer à la famille.
 
 ## 9. Installation par la famille et les amis (test fermé Google Play)
 
@@ -544,8 +594,8 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   5. **GitHub** : variable `PLAY_DEV_ENVOI` = `oui` (envoi des AAB DEV) et, quand on veut que les
      fiches DEV soient écrites, `PLAY_FICHES_DEV_ENVOI` = `oui`. Avant cela, l'essai à blanc des
      fiches permet de vérifier que la connexion à Google marche, sans rien écrire.
-  6. Pousser sur `develop` : la version arrive dans le test interne. Quand ça a marché une fois,
-     Claude Code retire les étapes APK de `build-test.yml`.
+  6. Pousser sur `develop` : la version arrive dans le test interne. ✅ Fait le 11/12/2026
+     (TEST n°20, installée depuis le Play Store) ; les étapes APK de `build-test.yml` sont retirées.
 - Avant tout test, Google exige aussi : description, icône, captures, politique de
   confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
 - **Fiches Play Store** (11/12/2026) : textes (fr, en), icône, image de présentation et captures
