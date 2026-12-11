@@ -7,11 +7,13 @@
  *   - du contenu qui ressemble à un secret (clé privée, jeton GitHub, clé d'API…).
  *
  * Ce qui est contrôlé :
- *   - si la branche a déjà une copie sur GitHub : tout ce qui a changé depuis cette copie,
- *     commits pas encore poussés ET fichiers modifiés ou nouveaux pas encore commités
- *     (ils peuvent l'être dans la même commande, ex. `git add . && git commit && git push`) ;
- *   - sinon, ou si rien n'a changé (ex. dans GitHub Actions) : tous les fichiers du dépôt,
- *     suivis par git ou nouveaux (hors fichiers ignorés par .gitignore).
+ *   - s'il y a quelque chose à pousser : TOUS les commits locaux absents de GitHub (toutes
+ *     branches et tous tags, pas seulement la branche courante), plus les fichiers modifiés
+ *     ou nouveaux pas encore commités (ils peuvent l'être dans la même commande,
+ *     ex. `git add . && git commit && git push`). Les noms de fichiers viennent de
+ *     `--name-only -z` (fichiers binaires et noms spéciaux compris), pas des en-têtes du patch ;
+ *   - sinon (ex. dans GitHub Actions) : tous les fichiers du dépôt, suivis par git ou nouveaux
+ *     (hors fichiers ignorés par .gitignore).
  *
  * Utilisation :
  *   node scripts/check-secrets.mjs          -> contrôle, code de sortie 1 si secret trouvé
@@ -66,17 +68,6 @@ function tryGit(dir, ...args) {
 
 const lines = (s) => s.split('\n').filter(Boolean);
 
-/** Ce que la branche courante a déjà sur GitHub (null si elle n'y est pas encore). */
-function remoteBase(dir) {
-  const upstream = tryGit(dir, 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}');
-  if (upstream) return upstream;
-  const branch = tryGit(dir, 'rev-parse', '--abbrev-ref', 'HEAD');
-  if (branch && tryGit(dir, 'rev-parse', '--verify', '--quiet', `origin/${branch}`)) {
-    return `origin/${branch}`;
-  }
-  return null;
-}
-
 /** Contenu texte d'un fichier du dossier de travail (null si absent ou binaire). */
 function readText(root, file) {
   try {
@@ -87,46 +78,55 @@ function readText(root, file) {
   }
 }
 
+/** Noms de fichiers séparés par NUL (`-z`) : jamais de guillemets ni d'échappement. */
+const names = (s) => s.split('\0').filter(Boolean);
+
+/**
+ * Lignes ajoutées d'un patch. Les noms de fichiers ne sont PAS lus ici (en-têtes « +++ »
+ * absents pour un fichier binaire, guillemets pour un nom spécial) : seulement le contenu.
+ */
+function addedLines(patch, items) {
+  let file = '';
+  for (const raw of patch.split('\n')) {
+    if (raw.startsWith('+++ ')) file = raw.replace(/^\+\+\+ "?(b\/)?/, '').replace(/"$/, '');
+    else if (raw.startsWith('+')) items.push({ file, line: 0, text: raw.slice(1) });
+  }
+}
+
 /** Liste de { file, line, text } à contrôler ; text vide = contrôle du nom de fichier. */
 function collect(dir) {
   const root = git(dir, 'rev-parse', '--show-toplevel').trim();
-  const base = remoteBase(root);
-  const untracked = lines(git(root, 'ls-files', '--others', '--exclude-standard'));
-  const changed =
-    base &&
-    (tryGit(root, 'rev-list', '--count', `${base}..HEAD`) !== '0' ||
-      git(root, 'status', '--porcelain').trim() !== '');
   const items = [];
+  const addName = (file) => items.push({ file, line: 0, text: '' });
   const addWholeFile = (file) => {
-    items.push({ file, line: 0, text: '' });
+    addName(file);
     const content = readText(root, file);
     if (content) content.split('\n').forEach((text, i) => items.push({ file, line: i + 1, text }));
   };
+  const untracked = names(git(root, 'ls-files', '-z', '--others', '--exclude-standard'));
+  const hasHead = tryGit(root, 'rev-parse', '--verify', '--quiet', 'HEAD') !== null;
 
-  if (changed) {
-    // Lignes ajoutées depuis la copie GitHub, jusqu'au dossier de travail (commité ou non).
-    let file = '';
-    for (const raw of git(root, 'diff', '--no-color', '--no-ext-diff', base).split('\n')) {
-      if (raw.startsWith('+++ ')) {
-        file = raw.replace(/^\+\+\+ (b\/)?/, '');
-        if (file !== '/dev/null') items.push({ file, line: 0, text: '' });
-      } else if (raw.startsWith('+')) items.push({ file, line: 0, text: raw.slice(1) });
+  // Tous les commits qui ne sont encore sur AUCUNE branche distante : toutes les branches et
+  // tous les tags locaux, pas seulement la branche courante (`git push --all`, `--tags`,
+  // `git push origin autre-branche`…). Ils partiraient dans l'historique même si un commit
+  // plus récent les retire.
+  const UNPUSHED = ['--branches', '--tags', '--not', '--remotes'];
+  const unpushed = hasHead ? lines(git(root, 'rev-list', ...UNPUSHED)).length : 0;
+  const dirty = hasHead && git(root, 'status', '--porcelain').trim() !== '';
+
+  if (unpushed > 0 || dirty) {
+    if (unpushed > 0) {
+      names(git(root, 'log', '-z', '--name-only', '--format=', ...UNPUSHED)).forEach(addName);
+      addedLines(git(root, 'log', '-p', '--text', '--no-color', '--format=', ...UNPUSHED), items);
     }
-    // Fichiers touchés par les commits pas encore poussés (même s'ils ont été retirés depuis,
-    // ils partiraient dans l'historique).
-    for (const raw of git(root, 'log', '-p', '--no-color', '--format=', `${base}..HEAD`).split(
-      '\n',
-    )) {
-      if (raw.startsWith('+++ ')) {
-        const f = raw.replace(/^\+\+\+ (b\/)?/, '');
-        if (f !== '/dev/null') items.push({ file: f, line: 0, text: '' });
-        file = f;
-      } else if (raw.startsWith('+')) items.push({ file, line: 0, text: raw.slice(1) });
-    }
+    // Modifications pas encore commitées (indexées ou non), qui peuvent l'être dans la même
+    // commande (ex. `git add . && git commit && git push`).
+    names(git(root, 'diff', '-z', '--name-only', 'HEAD')).forEach(addName);
+    addedLines(git(root, 'diff', '--text', '--no-color', '--no-ext-diff', 'HEAD'), items);
     untracked.forEach(addWholeFile);
-    return { scope: `ce qui a changé depuis ${base} (commité ou non)`, items };
+    return { scope: `${unpushed} commit(s) pas encore sur GitHub et le dossier de travail`, items };
   }
-  lines(git(root, 'ls-files')).forEach(addWholeFile);
+  names(git(root, 'ls-files', '-z')).forEach(addWholeFile);
   untracked.forEach(addWholeFile);
   return { scope: 'tous les fichiers du dépôt', items };
 }
