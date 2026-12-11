@@ -181,6 +181,14 @@ Chaque app existe en deux variantes, construites à partir du même code
 >   `envoi` exige en plus `PLAY_PROD_TEST_ENVOI` = `oui`. **Jamais la piste « production »** ni
 >   aucune demande d'accès à la production : le script le refuse et le compte de service n'en a
 >   pas le droit.
+> - **État du test fermé PROD au 11/12/2026** : le premier AAB PROD de Les 5 Rois (1.0.3,
+>   versionCode 25, artefact de l'essai à blanc « Build TEST » n°25) a été **déposé à la main**
+>   par le propriétaire sur la piste **Alpha** (test fermé) : pays France, testeurs
+>   `the-five-crowns@studio-outlap.com`, adresse de commentaires `contact@studio-outlap.com`,
+>   **envoyé pour examen** à Google. `PLAY_PROD_TEST_ENVOI` = `oui` : les versions PROD
+>   suivantes partent en test fermé par « Build TEST » lancé **depuis `develop`**, mode
+>   `envoi` (versionCode toujours supérieur à 25). **Rien en production sans l'accord explicite
+>   du propriétaire.**
 > - Le retour arrière (workflow 3) n'existe pas encore.
 > - `play-listing.yml` (décision du propriétaire du 11/12/2026) envoie les **fiches Play Store**
 >   (textes, icône, image de présentation, captures) par l'API : DEV automatiquement quand
@@ -563,7 +571,7 @@ reste toujours une décision explicite du propriétaire, jamais faite par Claude
 
 | App | Dossier | Identifiant de package | Dernière version |
 |---|---|---|---|
-| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | 1.0.2, APK GitHub (avant Google Play ; 1.0.0 et 1.0.1 : ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
+| Compteur de points Les 5 Rois | `apps/game/the-five-crowns` | `com.studio_outlap.thefivecrowns` | Google Play : **1.0.3** (versionCode 25), test fermé Alpha, envoyée pour examen le 11/12/2026. Avant Google Play : 1.0.2, APK GitHub (1.0.0 et 1.0.1 : ancien identifiant `com.studiooutlap.thefivecrowns`, abandonné) |
 
 ## 11. Quand sortir une app dans son propre dépôt
 
@@ -596,7 +604,11 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
     change jamais cette variable.
 - **Fiches créées (11/12/2026)** : « The Five Crowns DEV » (`com.studio_outlap.thefivecrowns.test`,
   test interne seulement, groupe `the-five-crowns-dev@`) et « The Five Crowns »
-  (`com.studio_outlap.thefivecrowns`, pas encore alimentée).
+  (`com.studio_outlap.thefivecrowns`) : fiche Play Store écrite par l'API le 11/12/2026 ;
+  premier AAB (1.0.3, versionCode 25) déposé à la main en **test fermé Alpha** (France, groupe
+  `the-five-crowns@studio-outlap.com`, commentaires `contact@studio-outlap.com`) et envoyé pour
+  examen le 11/12/2026. Piste « Production » : vide, et elle le reste sans l'accord explicite
+  du propriétaire.
 - **Mise en route de l'envoi automatique (DEV)**, dans l'ordre :
   1. **Clé d'envoi** : dans Google Cloud Shell, lancer `scripts/creer-cle-envoi.sh`, télécharger
      les 4 fichiers produits, les sauvegarder hors du dépôt, puis ajouter dans GitHub les secrets
