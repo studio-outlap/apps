@@ -479,7 +479,8 @@ donné au dépôt entier. La clé d'envoi et le compte de service servent aussi 
 - L'envoi de l'AAB sur la piste `internal` de la fiche DEV : **il échoue au tout premier build
   d'une nouvelle app** (Google refuse le 1er envoi par l'API, ou la fiche n'existe pas encore).
   C'est normal : la fiche de validation passe en `etat:echec` ; il marche dès le build suivant,
-  après l'étape 3 ci-dessous.
+  une fois faites les étapes 3 et 4 ci-dessous (premier AAB à la main, droits du compte de
+  service).
 - « Fiches Play Store » remplit la fiche DEV (textes, icône, images, captures) dès que le
   compte de service a ses droits sur cette app (étape 4 ci-dessous ; relancer le dernier
   passage du workflow avec « Re-run all jobs », ou demander à Claude Code).

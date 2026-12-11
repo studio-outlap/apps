@@ -1,7 +1,7 @@
 # Studio Outlap — apps
 
 Collection d'applications Android familiales.
-Chaque app est téléchargeable ici, se met à jour toute seule, et fonctionne hors ligne.
+Chaque app s'installe par Google Play, s'y met à jour, et fonctionne hors ligne.
 
 [![Build TEST](https://github.com/studio-outlap/apps/actions/workflows/build-test.yml/badge.svg?branch=develop)](https://github.com/studio-outlap/apps/actions/workflows/build-test.yml)
 [![Promotion PROD](https://github.com/studio-outlap/apps/actions/workflows/promote-prod.yml/badge.svg)](https://github.com/studio-outlap/apps/actions/workflows/promote-prod.yml)
