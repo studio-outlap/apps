@@ -66,7 +66,22 @@ function lireFiche(file) {
   return langues;
 }
 
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+/** Empreintes d'une image, sous les deux écritures que Google pourrait renvoyer. */
+const empreintes = (buf) => {
+  const h = (algo, enc) => crypto.createHash(algo).update(buf).digest(enc);
+  return {
+    sha256: [h('sha256', 'hex'), h('sha256', 'base64')],
+    sha1: [h('sha1', 'hex'), h('sha1', 'base64')],
+  };
+};
+/** Une image en ligne (empreintes renvoyées par Google) est-elle cette image du dépôt ? */
+const memeImage = (g, l) =>
+  g.sha256
+    ? l.sha256.some((x) => x.toLowerCase() === g.sha256.toLowerCase())
+    : !!g.sha1 && l.sha1.some((x) => x.toLowerCase() === g.sha1.toLowerCase());
+/** Google peut changer les fins de ligne et les espaces autour : on compare sans. */
+const norm = (t) => (t ?? '').replace(/\r\n/g, '\n').trim();
+const LIMITES = { title: 30, shortDescription: 80, fullDescription: 4000 };
 
 /** Tout ce qui doit être en ligne pour une app et une variante. */
 function contenuLocal(app, variante) {
@@ -81,7 +96,7 @@ function contenuLocal(app, variante) {
     const p = path.join(ps, 'images', f);
     if (!fs.existsSync(p)) stop(`Image manquante : ${path.relative(root, p)}`);
     const data = fs.readFileSync(p);
-    return { fichier: path.relative(root, p), sha256: sha256(data), data };
+    return { fichier: path.relative(root, p), ...empreintes(data), data };
   };
   const langues = {};
   for (const [code, t] of Object.entries(textes)) {
@@ -93,6 +108,10 @@ function contenuLocal(app, variante) {
           .filter((f) => f.endsWith('.png'))
           .sort()
       : [];
+    for (const [k, max] of Object.entries(LIMITES)) {
+      const n = [...t[k]].length;
+      if (n > max) stop(`${code} : ${k} trop long (${n} caractères, ${max} au maximum).`);
+    }
     if (captures.length < 2 || captures.length > 8) {
       stop(`${code} : il faut 2 à 8 captures dans play-store/images/captures/${l2}/.`);
     }
@@ -193,7 +212,12 @@ function client(pkg, token) {
     }
     const r = await fetch(url, { method: methode, headers, body });
     const texte = await r.text();
-    const j = texte ? JSON.parse(texte) : {};
+    let j = {};
+    try {
+      j = texte ? JSON.parse(texte) : {};
+    } catch {
+      // Réponse qui n'est pas du JSON (page d'erreur HTML) : on garde le texte brut.
+    }
     if (!r.ok) {
       const msg = j.error?.message ?? texte.slice(0, 300);
       const e = new Arret(`Google Play a répondu ${r.status} : ${msg}\n${aide(r.status, msg)}`);
@@ -214,7 +238,7 @@ async function lireEnLigne(appel, edit, codes) {
     const images = {};
     for (const type of IMAGE_TYPES) {
       const r = l ? await appel('GET', `/edits/${edit}/listings/${code}/${type}`) : {};
-      images[type] = (r.images ?? []).map((i) => (i.sha256 ?? '').toLowerCase());
+      images[type] = (r.images ?? []).map((i) => ({ sha256: i.sha256, sha1: i.sha1 }));
     }
     enLigne[code] = { existe: !!l, textes: l ?? {}, images };
   }
@@ -227,11 +251,13 @@ function comparer(local, enLigne) {
   for (const [code, l] of Object.entries(local.langues)) {
     const g = enLigne[code] ?? { existe: false, textes: {}, images: {} };
     const textes = ['title', 'shortDescription', 'fullDescription'].filter(
-      (k) => (g.textes[k] ?? '') !== l.textes[k],
+      (k) => norm(g.textes[k]) !== norm(l.textes[k]),
     );
-    const images = IMAGE_TYPES.filter(
-      (t) => JSON.stringify(g.images[t] ?? []) !== JSON.stringify(l.images[t].map((i) => i.sha256)),
-    );
+    const images = IMAGE_TYPES.filter((t) => {
+      const enL = g.images[t] ?? [];
+      const loc = l.images[t];
+      return enL.length !== loc.length || enL.some((img, i) => !memeImage(img, loc[i]));
+    });
     diff[code] = { existe: g.existe, textes, images };
   }
   return diff;

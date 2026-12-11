@@ -30,7 +30,8 @@ type Fiche = {
 };
 
 /** Faux Google Play : fiches validées, modifications ouvertes, compteur d'écritures. */
-function fauxGoogle(apps: Record<string, Fiche>, opts: { commitSansExamen?: boolean } = {}) {
+type Options = { commitSansExamen?: boolean; base64?: boolean; crlf?: boolean };
+function fauxGoogle(apps: Record<string, Fiche>, opts: Options = {}) {
   const edits = new Map<string, { pkg: string; fiche: Fiche }>();
   const journal: string[] = [];
   let n = 0;
@@ -88,7 +89,14 @@ function fauxGoogle(apps: Record<string, Fiche>, opts: { commitSansExamen?: bool
       }
       if (!lang) {
         return send(200, {
-          listings: Object.entries(f.listings).map(([language, l]) => ({ language, ...l })),
+          listings: Object.entries(f.listings).map(([language, l]) => ({
+            language,
+            ...l,
+            // Comme Google pourrait le faire : autres fins de ligne, espace final.
+            ...(opts.crlf && l.fullDescription
+              ? { fullDescription: l.fullDescription.replace(/\n/g, '\r\n') + ' ' }
+              : {}),
+          })),
         });
       }
       if (!type) {
@@ -105,7 +113,10 @@ function fauxGoogle(apps: Record<string, Fiche>, opts: { commitSansExamen?: bool
       }
       const liste = (f.images[lang] ??= {});
       if (req.method === 'GET') {
-        return send(200, { images: (liste[type] ?? []).map((sha256) => ({ sha256 })) });
+        const b64 = (h: string) => Buffer.from(h, 'hex').toString('base64');
+        return send(200, {
+          images: (liste[type] ?? []).map((h) => ({ sha256: opts.base64 ? b64(h) : h })),
+        });
       }
       if (req.method === 'DELETE') {
         liste[type] = [];
@@ -153,7 +164,7 @@ const vide = (): Fiche => ({
 async function avec(
   apps: Record<string, Fiche>,
   fn: (env: Record<string, string>, g: ReturnType<typeof fauxGoogle>) => Promise<void>,
-  opts?: { commitSansExamen?: boolean },
+  opts?: Options,
 ) {
   const g = fauxGoogle(apps, opts);
   await new Promise<void>((ok) => g.server.listen(0, '127.0.0.1', ok));
@@ -270,6 +281,44 @@ describe('envoi des fiches Play Store', () => {
       },
       { commitSansExamen: true },
     );
+  });
+
+  it('reconnaît les empreintes en base64 et les textes retouchés par Google', async () => {
+    const apps = { [DEV]: vide() };
+    const args = ['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'envoi'];
+    await avec(apps, async (env) => expect((await lancer(args, env)).code).toBe(0));
+    await avec(
+      apps,
+      async (env, g) => {
+        const r = await lancer(args, env);
+        expect(r.code).toBe(0);
+        expect(r.out).toContain('déjà à jour');
+        expect(g.journal.filter((l) => !l.startsWith('GET'))).toEqual(['POST ', 'DELETE /1']);
+      },
+      { base64: true, crlf: true },
+    );
+  });
+
+  it('refuse un texte plus long que la limite de Google, avant tout appel', async () => {
+    // App provisoire, effacée à la fin (nom en minuscules, comme une vraie app).
+    const slug = `zz-essai-${process.pid}`;
+    const dir = path.join(root, 'apps/game', slug);
+    fs.mkdirSync(dir);
+    try {
+      const src = path.join(__dirname, '..');
+      fs.copyFileSync(path.join(src, 'app.config.ts'), path.join(dir, 'app.config.ts'));
+      fs.cpSync(path.join(src, 'play-store'), path.join(dir, 'play-store'), { recursive: true });
+      const f = path.join(dir, 'play-store/fiche-dev.md');
+      fs.writeFileSync(
+        f,
+        fs.readFileSync(f, 'utf8').replace('Version de développement. ', 'x'.repeat(40)),
+      );
+      const r = await lancer(['--app', slug, '--variante', 'dev', '--mode', 'local'], {});
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('shortDescription trop long');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('refuse une adresse de test qui n’est pas sur cette machine', async () => {

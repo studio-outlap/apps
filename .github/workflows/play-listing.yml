@@ -87,7 +87,8 @@ jobs:
             if echo "$AVANT" | grep -qE '^0+$'; then
               FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
             else
-              FICHIERS=$(git diff --name-only "$AVANT" "$APRES")
+              # Commit précédent inconnu (develop réécrit) : toutes les fiches.
+              FICHIERS=$(git diff --name-only "$AVANT" "$APRES" 2>/dev/null) || FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
             fi
             # Le script ou ce workflow a changé : toutes les fiches sont revérifiées.
             if echo "$FICHIERS" | grep -qE '^(scripts/play-listing\.mjs|\.github/workflows/play-listing\.yml)$'; then
