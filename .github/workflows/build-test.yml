@@ -1,18 +1,46 @@
 name: Build TEST
 
-# Chaque push sur develop fabrique une version TEST des apps concernées,
-# la signe, la publie en pre-release et ouvre une fiche de validation.
+# Chaque push sur develop fabrique une version TEST (DEV) des apps concernées : un AAB signé
+# avec la clé d'envoi (upload key), une pre-release (journal) et une fiche de validation.
+#
+# Google Play (CLAUDE.md §6) : l'AAB est envoyé sur la piste « internal » de la fiche DEV
+# (com.studio_outlap.<nomapp>.test) quand la variable PLAY_DEV_ENVOI vaut « oui », par le job
+# « play », sans clé : Workload Identity Federation (variables PLAY_WIF_PROVIDER et
+# PLAY_SERVICE_ACCOUNT, CLAUDE.md §12). Seul ce job reçoit la permission id-token: write.
+# Plus d'APK depuis le 11/12/2026 : la version TEST s'installe par le Play Store.
+#
+# Test fermé PROD (décision du propriétaire du 11/12/2026 : test autorisé, production
+# interdite) : seulement lancé à la main (« prod_test » = essai ou envoi), jamais sur un push.
+# Les jobs « prod-construire » et « prod-test » fabriquent l'AAB PROD (com.studio_outlap.<nomapp>)
+# et l'envoient sur une piste de TEST (PLAY_PROD_PISTE, « alpha » par défaut) avec le groupe
+# <nom-app>@studio-outlap.com ; l'envoi réel exige en plus PLAY_PROD_TEST_ENVOI = « oui ».
+# JAMAIS la piste « production » (scripts/play-test-prod.mjs le refuse).
 on:
   push:
     branches: [develop]
   workflow_dispatch:
+    inputs:
+      prod_test:
+        description: 'Test fermé PROD : non (build TEST habituel), essai (à blanc) ou envoi'
+        type: choice
+        options: [non, essai, envoi]
+        default: non
+      app_prod:
+        description: "App PROD (nom technique), si prod_test n'est pas « non »"
+        type: string
+        default: the-five-crowns
+      version_prod:
+        description: 'Version PROD X.Y.Z (vide : dernière version PROD + 1 correctif)'
+        type: string
+        default: ''
 
 permissions:
   contents: write
   issues: write
 
 concurrency:
-  group: build-test
+  # Groupe séparé pour le test fermé PROD : il n'annule jamais un build TEST en attente.
+  group: build-test-${{ (inputs.prod_test == 'essai' || inputs.prod_test == 'envoi') && 'prod' || 'dev' }}
   cancel-in-progress: false
 
 jobs:
@@ -22,27 +50,59 @@ jobs:
     outputs:
       apps: ${{ steps.detect.outputs.apps }}
       aucune: ${{ steps.detect.outputs.aucune }}
+      prod: ${{ steps.detect.outputs.prod }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 2 }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: 22 }
       - id: detect
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          AVANT: ${{ github.event.before }}
+          APRES: ${{ github.sha }}
+          PROD_TEST: ${{ inputs.prod_test }}
+          APP_PROD: ${{ inputs.app_prod }}
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          # Lancement à la main pour le test fermé PROD : pas de version TEST, seulement l'app PROD.
+          if [ "$EVENT" = "workflow_dispatch" ] && [ -n "$PROD_TEST" ] && [ "$PROD_TEST" != "non" ]; then
+            if [ "$REF" != "refs/heads/develop" ]; then
+              echo "::error::Test fermé PROD : lance le workflow sur la branche develop (pas $REF). Rien n'a été fait."; exit 1
+            fi
+            # Toute la valeur (pas ligne par ligne, comme grep) : un retour à la ligne est refusé.
+            if ! [[ "$APP_PROD" =~ ^[a-z0-9-]+$ ]]; then
+              echo "::error::Nom d'app invalide : « $APP_PROD »."; exit 1
+            fi
+            PROD=$(node scripts/list-apps.mjs | APP_PROD="$APP_PROD" node -e "
+              let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{
+                const a=JSON.parse(d).filter(x=>x.slug===process.env.APP_PROD);
+                console.log(a.length?JSON.stringify(a):'');
+              });")
+            if [ -z "$PROD" ]; then echo "::error::App inconnue : « $APP_PROD »."; exit 1; fi
+            {
+              echo "apps=[]"
+              echo "aucune=oui"
+              echo "prod=$PROD"
+            } >> "$GITHUB_OUTPUT"
+            echo "Test fermé PROD ($PROD_TEST) : $PROD"
+            exit 0
+          fi
+          if [ "$EVENT" = "workflow_dispatch" ]; then
             FICHIERS=""
           else
-            FICHIERS=$(git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" 2>/dev/null || echo "")
+            FICHIERS=$(git diff --name-only "$AVANT" "$APRES" 2>/dev/null || echo "")
           fi
           APPS=$(node scripts/list-apps.mjs $FICHIERS)
           echo "apps=$APPS" >> "$GITHUB_OUTPUT"
+          echo "prod=" >> "$GITHUB_OUTPUT"
           if [ "$APPS" = "[]" ]; then echo "aucune=oui" >> "$GITHUB_OUTPUT"; else echo "aucune=non" >> "$GITHUB_OUTPUT"; fi
           echo "Apps concernées : $APPS"
 
   verifier:
     name: Tests automatiques
     needs: detecter
-    if: needs.detecter.outputs.aucune == 'non'
+    if: needs.detecter.outputs.aucune == 'non' || needs.detecter.outputs.prod != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -63,7 +123,11 @@ jobs:
         app: ${{ fromJson(needs.detecter.outputs.apps) }}
     env:
       APP_VARIANT: test
+      # versionCode = numéro de la version TEST : il augmente à chaque build (Google Play
+      # refuse un versionCode déjà utilisé).
       ANDROID_VERSION_CODE: ${{ github.run_number }}
+      # Nom de la clé dans le fichier de la clé d'envoi (scripts/creer-cle-envoi.sh).
+      PLAY_UPLOAD_KEY_ALIAS: studio-outlap-upload
       GIT_SHA: ${{ github.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -93,60 +157,76 @@ jobs:
       - name: Brancher la clé de signature
         run: node scripts/setup-signing.mjs "${{ matrix.app.dir }}"
 
-      - name: Déposer la clé (depuis les secrets)
-        working-directory: ${{ matrix.app.dir }}/android
+      # ---------- Google Play : AAB signé avec la clé d'envoi ----------
+      - name: Clé d'envoi Google Play présente ?
         env:
-          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KS_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          UP_KS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          UP_PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KS" ]; then
-            echo "::error::Le secret ANDROID_KEYSTORE_BASE64 est absent. Ajoute les 3 secrets dans Settings > Secrets and variables > Actions."
+          if [ -z "$UP_KS" ] || [ -z "$UP_PW" ]; then
+            echo "::error::Clé d'envoi Google Play absente : ajoute les secrets PLAY_UPLOAD_KEYSTORE_BASE64 et PLAY_UPLOAD_KEYSTORE_PASSWORD (CLAUDE.md §12)."
             exit 1
           fi
-          printf '%s' "$KS" | base64 -d > app/studio-outlap.jks
+
+      - name: Compiler l'AAB (clé d'envoi)
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+          UP_KS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          UP_PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          printf '%s' "$UP_KS" | base64 -d > app/upload.jks
           # Le gradle.properties généré par Expo ne finit pas par un retour à la ligne :
           # sans la ligne vide, notre 1re propriété se collerait à la dernière des siennes.
           {
             echo ""
-            echo "STUDIO_OUTLAP_STORE_FILE=studio-outlap.jks"
-            echo "STUDIO_OUTLAP_STORE_PASSWORD=$KS_PW"
-            echo "STUDIO_OUTLAP_KEY_ALIAS=$KS_ALIAS"
+            echo "STUDIO_OUTLAP_STORE_FILE=upload.jks"
+            echo "STUDIO_OUTLAP_STORE_PASSWORD=$UP_PW"
+            echo "STUDIO_OUTLAP_KEY_ALIAS=${{ env.PLAY_UPLOAD_KEY_ALIAS }}"
           } >> gradle.properties
+          ./gradlew bundleRelease --no-daemon -q
 
-      - name: Compiler l'APK
+      - name: Vérifier l'AAB
+        id: aab
         working-directory: ${{ matrix.app.dir }}/android
         env:
-          APP_VERSION: ${{ steps.v.outputs.version }}
-        run: ./gradlew assembleRelease --no-daemon -q
-
-      - name: Vérifier la signature
-        working-directory: ${{ matrix.app.dir }}/android
+          ATTENDU: ${{ vars.PLAY_UPLOAD_KEY_SHA256 }}
+          SLUG: ${{ matrix.app.slug }}
         run: |
-          APK=$(find app/build/outputs/apk/release -name "*.apk" | head -1)
-          if [ -z "$APK" ]; then echo "::error::Aucun APK produit."; exit 1; fi
-          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
-          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK" | grep -i "SHA-256 digest" || true
-          EMPREINTE=$("$ANDROID_HOME/build-tools/$BT/apksigner" verify --print-certs "$APK" | grep -i "certificate SHA-256" | tr 'a-z' 'A-Z' | tr -d ' ' | sed 's/.*://')
-          ATTENDU=$(echo "91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB" | tr -d ':')
-          if [ "$EMPREINTE" != "$ATTENDU" ]; then
-            echo "::error::L'APK n'est pas signé avec la clé Studio Outlap (empreinte $EMPREINTE)."
+          AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -1)
+          if [ -z "$AAB" ]; then echo "::error::Aucun AAB produit."; exit 1; fi
+          EMPREINTE=$(keytool -printcert -jarfile "$AAB" | grep -i "SHA256:" | head -1 | sed 's/.*SHA256: *//' | tr -d ': ' | tr 'a-z' 'A-Z')
+          if [ -z "$EMPREINTE" ]; then echo "::error::L'AAB n'est pas signé."; exit 1; fi
+          echo "Empreinte SHA-256 de la clé d'envoi : $EMPREINTE"
+          if [ -n "$ATTENDU" ] && [ "$EMPREINTE" != "$(echo "$ATTENDU" | tr -d ': ' | tr 'a-z' 'A-Z')" ]; then
+            echo "::error::L'AAB n'est pas signé avec la clé d'envoi attendue (variable PLAY_UPLOAD_KEY_SHA256)."
             exit 1
           fi
-          echo "Signature vérifiée."
-          cp "$APK" "${{ github.workspace }}/${{ matrix.app.slug }}-test-${{ github.run_number }}.apk"
+          # Le paquet réellement compilé (com.studio_outlap.<nomapp>.test) : c'est la fiche visée.
+          PKG=$(grep -m1 "applicationId" app/build.gradle | sed -E "s/.*applicationId[ ]+['\"]([^'\"]+)['\"].*/\1/")
+          case "$PKG" in
+            com.studio_outlap.*.test) ;;
+            *) echo "::error::Identifiant inattendu pour la variante DEV : $PKG"; exit 1 ;;
+          esac
+          echo "package=$PKG" >> "$GITHUB_OUTPUT"
+          # Dossier de l'artefact : l'AAB et son identifiant (relu par le job « play »).
+          D="${{ github.workspace }}/aab-dev"
+          mkdir -p "$D"
+          cp "$AAB" "$D/$SLUG-dev-${{ github.run_number }}.aab"
+          echo "$PKG" > "$D/paquet.txt"
+          echo "dossier=$D" >> "$GITHUB_OUTPUT"
 
       - name: Nettoyer la clé
         if: always()
-        run: rm -f "${{ matrix.app.dir }}/android/app/studio-outlap.jks"
+        run: rm -f "${{ matrix.app.dir }}/android/app/upload.jks"
 
-      # Plus d'APK public dans les releases (décision du 09/12/2026 : distribution par Google Play).
-      # En attendant Play, l'APK de test reste téléchargeable 7 jours dans l'onglet Actions
-      # (connexion GitHub nécessaire), pour que le propriétaire puisse tester.
+      # L'AAB reste téléchargeable 7 jours (connexion GitHub) : il sert au job « play » et au
+      # tout premier envoi d'une nouvelle app, fait à la main dans la Play Console (Google
+      # refuse le 1er envoi par l'API).
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.app.slug }}-test-${{ github.run_number }}
-          path: ${{ matrix.app.slug }}-test-${{ github.run_number }}.apk
+          name: ${{ matrix.app.slug }}-dev-${{ github.run_number }}-aab
+          path: ${{ steps.aab.outputs.dossier }}
           retention-days: 7
           if-no-files-found: error
 
@@ -201,7 +281,8 @@ jobs:
           **$NOM — version de test n°$N**
 
           - Journal : https://github.com/$GITHUB_REPOSITORY/releases/tag/$SLUG-test-$N
-          - APK de test (7 jours, connexion GitHub nécessaire) : https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+          - Installer : Play Store (test interne de la fiche DEV), quand l'envoi vers Google Play est activé
+          - Fabrication et AAB (7 jours, connexion GitHub nécessaire) : https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
           - Commit : \`${GITHUB_SHA:0:7}\`
 
           ### Changements depuis la dernière version de la famille
@@ -237,10 +318,277 @@ jobs:
               gh release delete "$T" --yes --cleanup-tag 2>/dev/null || true
             done
 
+  # Envoi de l'AAB DEV sur Google Play, piste « internal » de la fiche ….test uniquement :
+  # jamais de production depuis ce workflow. Sans clé : GitHub fournit un jeton d'identité
+  # (OIDC) que Google échange contre un accès temporaire au compte de service, seulement pour
+  # ce dépôt, la branche develop et ce workflow (scripts/creer-acces-sans-cle.sh).
+  play:
+    name: Envoyer ${{ matrix.app.displayName }} sur Google Play (test interne DEV)
+    needs: [detecter, construire]
+    # Lancé seulement si la fabrication a réussi (sans clé d'envoi, elle s'arrête en erreur).
+    if: needs.detecter.outputs.aucune == 'non' && vars.PLAY_DEV_ENVOI == 'oui' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.detecter.outputs.apps) }}
+    steps:
+      - name: Réglages Google présents ?
+        env:
+          FOURNISSEUR: ${{ vars.PLAY_WIF_PROVIDER }}
+          COMPTE: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
+            echo "::error::PLAY_DEV_ENVOI vaut « oui » mais les variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT manquent (scripts/creer-acces-sans-cle.sh, CLAUDE.md §12)."
+            exit 1
+          fi
+
+      # Exigé par google-github-actions/auth avant lui (fichier d'identifiants dans le dossier).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.app.slug }}-dev-${{ github.run_number }}-aab
+          path: ${{ runner.temp }}/aab-dev
+
+      - name: Vérifier l'AAB à envoyer
+        id: aab
+        env:
+          D: ${{ runner.temp }}/aab-dev
+        run: |
+          PKG=$(head -1 "$D/paquet.txt")
+          case "$PKG" in
+            com.studio_outlap.*.test) ;;
+            *) echo "::error::Identifiant inattendu pour la variante DEV : $PKG"; exit 1 ;;
+          esac
+          AAB=$(find "$D" -maxdepth 1 -name '*.aab' | head -1)
+          if [ -z "$AAB" ]; then echo "::error::Aucun AAB dans l'artefact."; exit 1; fi
+          echo "package=$PKG" >> "$GITHUB_OUTPUT"
+          echo "fichier=$AAB" >> "$GITHUB_OUTPUT"
+
+      - name: Connexion à Google sans clé
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+
+      # L'action lit le fichier d'identifiants temporaires créé par l'étape précédente
+      # (aucune clé : il ne contient que de quoi redemander un jeton à GitHub, dans ce job).
+      - name: Envoyer sur Google Play (test interne DEV)
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJson: ${{ steps.google.outputs.credentials_file_path }}
+          packageName: ${{ steps.aab.outputs.package }}
+          releaseFiles: ${{ steps.aab.outputs.fichier }}
+          releaseName: TEST n°${{ github.run_number }}
+          tracks: internal
+          status: ${{ vars.PLAY_DEV_STATUT || 'completed' }}
+
+  # ---------------------------------------------------------------- Test fermé PROD
+  # Fabrique l'AAB PROD (com.studio_outlap.<nomapp>), signé avec la clé d'envoi. Seulement
+  # lancé à la main (prod_test = essai ou envoi), après les tests automatiques.
+  prod-construire:
+    name: Fabriquer ${{ matrix.app.displayName }} (PROD, pour le test fermé)
+    needs: [detecter, verifier]
+    if: needs.detecter.outputs.prod != '' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      matrix:
+        app: ${{ fromJson(needs.detecter.outputs.prod) }}
+    env:
+      APP_VARIANT: prod
+      # Même compteur que les versions TEST : il augmente à chaque passage de ce workflow.
+      ANDROID_VERSION_CODE: ${{ github.run_number }}
+      PLAY_UPLOAD_KEY_ALIAS: studio-outlap-upload
+      GIT_SHA: ${{ github.sha }}
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { distribution: temurin, java-version: '17' }
+
+      - name: Installer les dépendances
+        run: npm install --no-audit --no-fund
+
+      - name: Version PROD
+        id: v
+        env:
+          DEMANDEE: ${{ inputs.version_prod }}
+          SLUG: ${{ matrix.app.slug }}
+        run: |
+          if [ -n "$DEMANDEE" ]; then
+            V="$DEMANDEE"
+          else
+            # Dernière version PROD (tag <nom-app>-vX.Y.Z) + 1 correctif ; 1.0.0 s'il n'y en a pas.
+            DERNIERE=$(git tag -l "$SLUG-v*" --sort=-v:refname | head -1 | sed "s/^$SLUG-v//")
+            if [ -n "$DERNIERE" ]; then
+              V=$(echo "$DERNIERE" | awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }')
+            else
+              V=1.0.0
+            fi
+          fi
+          # Toute la valeur (pas ligne par ligne, comme grep) : un retour à la ligne est refusé.
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Version invalide : « $V » (attendu : X.Y.Z)."; exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "Version PROD : $V (versionCode $GITHUB_RUN_NUMBER)"
+
+      - name: Préparer le projet Android
+        working-directory: ${{ matrix.app.dir }}
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Brancher la clé de signature
+        run: node scripts/setup-signing.mjs "${{ matrix.app.dir }}"
+
+      - name: Compiler l'AAB PROD (clé d'envoi)
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          APP_VERSION: ${{ steps.v.outputs.version }}
+          UP_KS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_BASE64 }}
+          UP_PW: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$UP_KS" ] || [ -z "$UP_PW" ]; then
+            echo "::error::Clé d'envoi Google Play absente (secrets PLAY_UPLOAD_KEYSTORE_*, CLAUDE.md §12)."
+            exit 1
+          fi
+          printf '%s' "$UP_KS" | base64 -d > app/upload.jks
+          {
+            echo ""
+            echo "STUDIO_OUTLAP_STORE_FILE=upload.jks"
+            echo "STUDIO_OUTLAP_STORE_PASSWORD=$UP_PW"
+            echo "STUDIO_OUTLAP_KEY_ALIAS=${{ env.PLAY_UPLOAD_KEY_ALIAS }}"
+          } >> gradle.properties
+          ./gradlew bundleRelease --no-daemon -q
+
+      - name: Vérifier l'AAB PROD
+        id: aab
+        working-directory: ${{ matrix.app.dir }}/android
+        env:
+          ATTENDU: ${{ vars.PLAY_UPLOAD_KEY_SHA256 }}
+          SLUG: ${{ matrix.app.slug }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          AAB=$(find app/build/outputs/bundle/release -name "*.aab" | head -1)
+          if [ -z "$AAB" ]; then echo "::error::Aucun AAB produit."; exit 1; fi
+          EMPREINTE=$(keytool -printcert -jarfile "$AAB" | grep -i "SHA256:" | head -1 | sed 's/.*SHA256: *//' | tr -d ': ' | tr 'a-z' 'A-Z')
+          if [ -z "$EMPREINTE" ]; then echo "::error::L'AAB n'est pas signé."; exit 1; fi
+          echo "Empreinte SHA-256 de la clé d'envoi : $EMPREINTE"
+          if [ -n "$ATTENDU" ] && [ "$EMPREINTE" != "$(echo "$ATTENDU" | tr -d ': ' | tr 'a-z' 'A-Z')" ]; then
+            echo "::error::L'AAB n'est pas signé avec la clé d'envoi attendue (variable PLAY_UPLOAD_KEY_SHA256)."
+            exit 1
+          fi
+          PKG=$(grep -m1 "applicationId" app/build.gradle | sed -E "s/.*applicationId[ ]+['\"]([^'\"]+)['\"].*/\1/")
+          if ! [[ "$PKG" =~ ^com\.studio_outlap\.[a-z0-9]+$ ]]; then
+            echo "::error::Identifiant inattendu pour la variante PROD : $PKG"; exit 1
+          fi
+          D="${{ github.workspace }}/aab-prod"
+          mkdir -p "$D"
+          cp "$AAB" "$D/$SLUG-$VERSION.aab"
+          echo "$PKG" > "$D/paquet.txt"
+          echo "$VERSION" > "$D/version.txt"
+          echo "dossier=$D" >> "$GITHUB_OUTPUT"
+
+      - name: Nettoyer la clé
+        if: always()
+        run: rm -f "${{ matrix.app.dir }}/android/app/upload.jks"
+
+      # Téléchargeable 7 jours : sert aussi au tout premier AAB PROD, envoyé à la main.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.app.slug }}-prod-${{ github.run_number }}-aab
+          path: ${{ steps.aab.outputs.dossier }}
+          retention-days: 7
+          if-no-files-found: error
+
+  # Envoi sur une piste de TEST de l'app PROD (jamais la production), ou essai à blanc.
+  # Seul job PROD qui peut demander un jeton d'identité GitHub (OIDC), échangé sans clé contre un
+  # accès Google temporaire (branche develop et ce workflow seulement).
+  prod-test:
+    name: Test fermé ${{ matrix.app.displayName }} (${{ inputs.prod_test }})
+    needs: [detecter, prod-construire]
+    if: needs.detecter.outputs.prod != '' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      matrix:
+        app: ${{ fromJson(needs.detecter.outputs.prod) }}
+    steps:
+      - name: Réglages présents ?
+        env:
+          FOURNISSEUR: ${{ vars.PLAY_WIF_PROVIDER }}
+          COMPTE: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          MODE: ${{ inputs.prod_test }}
+          ENVOI: ${{ vars.PLAY_PROD_TEST_ENVOI }}
+        run: |
+          if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
+            echo "::error::Variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT absentes (CLAUDE.md §12)."
+            exit 1
+          fi
+          if [ "$MODE" = "envoi" ] && [ "$ENVOI" != "oui" ]; then
+            echo "::error::Envoi PROD refusé : la variable PLAY_PROD_TEST_ENVOI doit valoir « oui » (décision du propriétaire). Rien n'a été envoyé."
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.app.slug }}-prod-${{ github.run_number }}-aab
+          path: ${{ runner.temp }}/aab-prod
+
+      - name: Connexion à Google sans clé
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 3600s
+          create_credentials_file: false
+
+      - name: Piste de test PROD (jamais la production)
+        env:
+          D: ${{ runner.temp }}/aab-prod
+          MODE: ${{ inputs.prod_test }}
+          PISTE: ${{ vars.PLAY_PROD_PISTE || 'alpha' }}
+          STATUT: ${{ vars.PLAY_PROD_STATUT || 'completed' }}
+          SLUG: ${{ matrix.app.slug }}
+          PLAY_PROD_TEST_ENVOI: ${{ vars.PLAY_PROD_TEST_ENVOI }}
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          PLAY_SERVICE_ACCOUNT: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          AAB=$(find "$D" -maxdepth 1 -name '*.aab' | head -1)
+          node scripts/play-test-prod.mjs \
+            --paquet "$(head -1 "$D/paquet.txt")" --aab "$AAB" \
+            --version-code "${{ github.run_number }}" --nom-version "$(head -1 "$D/version.txt")" \
+            --piste "$PISTE" --statut "$STATUT" --groupe "$SLUG@studio-outlap.com" --mode "$MODE"
+
   echec:
     name: Signaler l'échec sur les fiches de validation
-    needs: [detecter, verifier, construire]
-    if: always() && needs.detecter.outputs.aucune == 'non' && (needs.verifier.result == 'failure' || needs.construire.result == 'failure')
+    needs: [detecter, verifier, construire, play]
+    if: always() && needs.detecter.outputs.aucune == 'non' && (needs.verifier.result == 'failure' || needs.construire.result == 'failure' || needs.play.result == 'failure')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -251,11 +599,14 @@ jobs:
           APPS: ${{ needs.detecter.outputs.apps }}
           RES_VERIF: ${{ needs.verifier.result }}
           RES_BUILD: ${{ needs.construire.result }}
+          RES_PLAY: ${{ needs.play.result }}
         run: |
           if [ "$RES_VERIF" = "failure" ]; then
             RAISON="les contrôles qualité (lint, format, types, tests, expo-doctor) ont échoué"
+          elif [ "$RES_BUILD" != "failure" ] && [ "$RES_PLAY" = "failure" ]; then
+            RAISON="l’envoi vers Google Play (test interne) a échoué ; la version TEST est fabriquée"
           else
-            RAISON="la fabrication ou la signature de l'APK a échoué"
+            RAISON="la fabrication, la signature de l'AAB ou l’envoi vers Google Play a échoué"
           fi
           LIEN="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           CORPS="🔴 **Rien n'a été publié.** Le build TEST a échoué : $RAISON.
