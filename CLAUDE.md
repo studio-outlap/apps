@@ -725,6 +725,9 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   relance donc ce workflow sur `develop` en mode `etat` (à la main : Run workflow, branche
   `develop`, mode `etat`). Aucune écriture chez Google, jamais la piste Production, aucun droit
   ajouté. Il ne tourne qu'une fois `play-listing.yml` aussi sur `main` (accord du propriétaire).
+  GitHub met en pause un `schedule` après 60 jours sans activité sur le dépôt (le réactiver dans
+  l'onglet Actions). Coût : environ 4 minutes d'Actions par heure, gratuit en dépôt public, à
+  compter si le dépôt devient privé (section 7).
 - **Politique de confidentialité** (11/12/2026) : https://studio-outlap.com/the-five-crowns/confidentialite
   (anglais : `/the-five-crowns/privacy`), servie par le Worker Cloudflare `studio-outlap-site`
   dont le code est `site/studio-outlap.com/worker.js`. Le propriétaire le déploie en le collant

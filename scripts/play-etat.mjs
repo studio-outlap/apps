@@ -104,9 +104,10 @@ async function lire(sortie) {
 }
 
 /** Texte sûr dans une cellule de tableau Markdown. */
+// « @ » et crochets aussi : pas de mention ni de lien venus d'un texte de Google.
 const cellule = (t) =>
   String(t ?? '')
-    .replace(/[|`<>\r\n\\]/g, ' ')
+    .replace(/[|`<>\r\n\\@[\]]/g, ' ')
     .trim() || '—';
 
 function fiche(entree, lien) {

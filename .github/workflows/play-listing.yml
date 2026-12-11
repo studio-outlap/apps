@@ -280,7 +280,8 @@ jobs:
   etat-fiche:
     name: Fiche « État Google Play »
     needs: [plan, etat]
-    if: always() && needs.plan.outputs.etat == 'oui' && github.ref == 'refs/heads/develop'
+    # Même si la lecture a échoué (la fiche le dit), mais pas si le passage a été annulé.
+    if: ${{ !cancelled() && needs.plan.outputs.etat == 'oui' && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read

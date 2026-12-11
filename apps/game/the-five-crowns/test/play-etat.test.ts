@@ -149,7 +149,10 @@ describe('état Google Play de la piste alpha (scripts/play-etat.mjs)', () => {
       status: 200,
       corps: {
         releases: [
-          { releaseName: 'a|b`c --> <x>', releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_DRAFT' },
+          {
+            releaseName: 'a|b`c --> <x> @x [l](u)',
+            releaseLifecycleState: 'RELEASE_LIFECYCLE_STATE_DRAFT',
+          },
         ],
       },
     };
@@ -159,8 +162,8 @@ describe('état Google Play de la piste alpha (scripts/play-etat.mjs)', () => {
     const out = (await lancer(['fiche', '--entree', f])).out;
     expect(out.match(/-->/g)).toHaveLength(1);
     const bloc = /<!-- etat-play:json\n(.*)\netat-play:json -->/.exec(out)![1]!;
-    expect(JSON.parse(bloc).apps[0].versions[0].nom).toBe('a|b`c --> <x>');
-    expect(out).toContain('| a b c --   x |');
+    expect(JSON.parse(bloc).apps[0].versions[0].nom).toBe('a|b`c --> <x> @x [l](u)');
+    expect(out).toContain('| a b c --   x   x  l (u) |');
   });
 
   it('le script ne fait que lire : aucune modification, jamais la production', () => {
@@ -198,5 +201,13 @@ describe('play-listing.yml : contrôle horaire', () => {
     expect(fiche).toContain('issues: write');
     expect(fiche).not.toMatch(/id-token|google-github-actions|PLAY_ACCESS_TOKEN/);
     expect(fiche).toContain('--label etat-play');
+    // Un passage annulé ne remplace pas la fiche par « lecture impossible ».
+    expect(fiche).toContain('!cancelled()');
+    expect(fiche).not.toContain('always()');
+    // Les autres déclencheurs ne relancent rien ; le contrôle a son propre groupe.
+    expect(job('plan', 'fiches')).toContain("if: github.event_name != 'schedule'");
+    expect(texte).toContain(
+      "group: play-listing-${{ (github.event_name == 'schedule' || inputs.mode == 'etat') && 'etat' || 'fiches' }}",
+    );
   });
 });
