@@ -1,5 +1,5 @@
 /**
- * Site studio-outlap.fr : pages publiques des apps (politiques de confidentialité).
+ * Site studio-outlap.com : pages publiques des apps (politiques de confidentialité).
  *
  * Worker Cloudflare autonome, sans dépendance : à coller tel quel dans le tableau de bord
  * Cloudflare (Workers → studio-outlap-site → Modifier le code), voir site/README.md.

@@ -30,6 +30,10 @@ Le propriétaire du projet est débutant : explique simplement chaque action qu'
   l'instant ; il pourrait devenir privé, voir section 7).
   Ne jamais créer un nouveau dépôt pour une nouvelle app : l'ajouter dans `apps/`.
 - Pas de licence open source : le code est visible mais reste la propriété de Studio Outlap.
+- **Domaines** (décision du propriétaire du 11/12/2026) : **`studio-outlap.com` est le domaine
+  principal**, pour tout (site, pages publiques, adresses e-mail). `studio-outlap.fr` ne sert qu'à
+  protéger le nom ; il sera plus tard redirigé vers le `.com`. Ne jamais publier une adresse en
+  `.fr`. Les deux domaines sont chez OVH, leur DNS chez Cloudflare.
 
 ## 2. Stack technique
 
@@ -54,7 +58,7 @@ Le propriétaire du projet est débutant : explique simplement chaque action qu'
 │   └── tools/                ← outils (exemple, à créer quand une première app outil arrive)
 │       └── <nom-app>/
 ├── templates/app/            ← modèle pour créer une nouvelle app
-├── site/studio-outlap.fr/    ← pages publiques (politiques de confidentialité), Worker Cloudflare
+├── site/studio-outlap.com/   ← pages publiques (politiques de confidentialité), Worker Cloudflare
 └── .github/workflows/        ← compilation et publication automatiques
 ```
 
@@ -503,10 +507,10 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
      Claude Code retire les étapes APK de `build-test.yml`.
 - Avant tout test, Google exige aussi : description, icône, captures, politique de
   confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
-- **Politique de confidentialité** (11/12/2026) : https://studio-outlap.fr/the-five-crowns/confidentialite
+- **Politique de confidentialité** (11/12/2026) : https://studio-outlap.com/the-five-crowns/confidentialite
   (anglais : `/the-five-crowns/privacy`), servie par le Worker Cloudflare `studio-outlap-site`
-  dont le code est `site/studio-outlap.fr/worker.js`. Le propriétaire le déploie en le collant
-  dans le tableau de bord Cloudflare (`site/studio-outlap.fr/README.md`). Le texte doit rester
+  dont le code est `site/studio-outlap.com/worker.js`. Le propriétaire le déploie en le collant
+  dans le tableau de bord Cloudflare (`site/studio-outlap.com/README.md`). Le texte doit rester
   vrai : si une app se met à collecter ou envoyer quoi que ce soit, mettre à jour la page **et**
   la « Sécurité des données » de la Play Console avant la publication.
 - **Publication publique** (plus tard, si voulu) : au moins **12 testeurs** inscrits au test fermé

@@ -1,13 +1,13 @@
 /**
  * @jest-environment node
  */
-// Pages publiques de studio-outlap.fr (politique de confidentialité exigée par Google Play).
+// Pages publiques de studio-outlap.com (politique de confidentialité exigée par Google Play).
 import worker, { PAGES } from '../worker.js';
 
 const get = (path: string, method = 'GET') =>
-  worker.fetch(new Request(`https://studio-outlap.fr${path}`, { method }));
+  worker.fetch(new Request(`https://studio-outlap.com${path}`, { method }));
 
-describe('studio-outlap.fr', () => {
+describe('studio-outlap.com', () => {
   it('sert la politique en français et en anglais, avec ou sans « / » final', async () => {
     for (const [path, lang] of [
       ['/the-five-crowns/confidentialite', 'fr'],
@@ -43,7 +43,7 @@ describe('studio-outlap.fr', () => {
     const redir = await get('/the-five-crowns');
     expect(redir.status).toBe(302);
     expect(redir.headers.get('location')).toBe(
-      'https://studio-outlap.fr/the-five-crowns/confidentialite',
+      'https://studio-outlap.com/the-five-crowns/confidentialite',
     );
   });
 });
