@@ -155,7 +155,9 @@ async function etatVersions(appel, piste) {
     const versions = r.releases ?? [];
     if (!versions.length) l.push('- aucune version');
     for (const v of versions) {
-      const codes = (v.versionCodes ?? []).join(', ') || '—';
+      // tracks.releases.list range les numéros dans activeArtifacts[].versionCode.
+      const liste = (v.activeArtifacts ?? []).map((x) => x.versionCode);
+      const codes = (liste.length ? liste : (v.versionCodes ?? [])).join(', ') || '—';
       l.push(`- ${v.releaseName ?? v.name ?? '?'} (codes ${codes}) : ${JSON.stringify(v)}`);
     }
   } catch (e) {
