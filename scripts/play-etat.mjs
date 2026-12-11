@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * État Google Play de la piste « alpha » (test fermé) de l'app PROD de chaque app du dépôt,
- * en LECTURE SEULE (API applications.tracks.releases.list). Utilisé toutes les heures par
+ * en LECTURE SEULE (API applications.tracks.releases.list). Utilisé toutes les 4 heures par
  * .github/workflows/play-listing.yml (jobs « etat » et « etat-fiche »).
  *
  *   node scripts/play-etat.mjs lire  --sortie <fichier.json>
@@ -123,7 +123,7 @@ function fiche(entree, lien) {
   const l = [
     '## État Google Play — test fermé (piste alpha)',
     '',
-    'Fiche mise à jour automatiquement **toutes les heures** par le workflow « Fiches Play Store »,',
+    'Fiche mise à jour automatiquement **toutes les 4 heures** par le workflow « Fiches Play Store »,',
     'en **lecture seule** (aucune écriture chez Google, jamais la piste Production).',
     'Ne pas modifier à la main : elle est réécrite à chaque vérification.',
     '',

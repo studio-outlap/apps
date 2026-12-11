@@ -716,9 +716,10 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   - Si Google répond qu'il faut valider sans envoyer à l'examen (`changesNotSentForReview`), le
     script le fait et l'indique : le propriétaire clique alors « Envoyer les modifications pour
     examen » dans « Vue d'ensemble de la publication ».
-- **État Google Play, toutes les heures** (`play-listing.yml`, `scripts/play-etat.mjs`) : en
-  **lecture seule** (`applications.tracks.releases.list`), l'état de la piste **alpha** de l'app
-  PROD de chaque app (nom de version, numéros, état : publiée, en examen, refusée…) est écrit dans
+- **État Google Play, toutes les 4 heures** (`play-listing.yml`, `scripts/play-etat.mjs`,
+  décision du propriétaire du 11/12/2026) : en **lecture seule**
+  (`applications.tracks.releases.list`), en **un seul passage pour toutes les apps**, l'état de
+  la piste **alpha** de l'app PROD de chaque app (nom de version, numéros, état : publiée, en examen, refusée…) est écrit dans
   la fiche GitHub (issue) étiquetée **`etat-play`**, « État Google Play (test fermé) » : un
   tableau lisible et un bloc JSON (`<!-- etat-play:json … -->`) pour le cockpit. Le
   déclencheur `schedule` tourne sur `main`, où Google refuse la connexion : le job `relance`
@@ -726,8 +727,11 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   `develop`, mode `etat`). Aucune écriture chez Google, jamais la piste Production, aucun droit
   ajouté. Il ne tourne qu'une fois `play-listing.yml` aussi sur `main` (accord du propriétaire).
   GitHub met en pause un `schedule` après 60 jours sans activité sur le dépôt (le réactiver dans
-  l'onglet Actions). Coût : environ 4 minutes d'Actions par heure, gratuit en dépôt public, à
-  compter si le dépôt devient privé (section 7).
+  l'onglet Actions). Passage allégé (moins d'une minute) : pas de job `plan`, Node du runner
+  (pas de `setup-node`), seulement 4 fichiers du dépôt récupérés. Coût : 3 jobs par passage
+  (`relance`, `etat`, `etat-fiche`), soit environ 3 minutes comptées par passage, 6 passages
+  par jour, environ 540 minutes par mois : gratuit en dépôt public, à compter si le dépôt
+  devient privé (section 7).
 - **Politique de confidentialité** (11/12/2026) : https://studio-outlap.com/the-five-crowns/confidentialite
   (anglais : `/the-five-crowns/privacy`), servie par le Worker Cloudflare `studio-outlap-site`
   dont le code est `site/studio-outlap.com/worker.js`. Le propriétaire le déploie en le collant
