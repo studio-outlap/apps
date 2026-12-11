@@ -19,10 +19,11 @@
  *            l'identifiant de l'app PROD (le propriétaire le recopie à la main).
  *   Ce script ne touche qu'à la fiche Play Store : jamais aux versions ni aux pistes.
  *
- * Compte de service : variable PLAY_SERVICE_ACCOUNT_JSON (secret GitHub), jamais affichée.
- * Aucune dépendance : jeton OAuth signé avec node:crypto, appels avec fetch.
+ * Accès à Google SANS CLÉ (Workload Identity Federation, CLAUDE.md §12) : le workflow obtient
+ * un jeton temporaire (1 heure) avec google-github-actions/auth et le passe dans la variable
+ * PLAY_ACCESS_TOKEN, jamais affichée. PLAY_SERVICE_ACCOUNT (adresse, publique) sert à l'affichage.
+ * Aucune dépendance : appels avec fetch.
  */
-import { Buffer } from 'node:buffer';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -35,8 +36,6 @@ if (TEST && !/^http:\/\/127\.0\.0\.1:\d+$/.test(TEST)) {
   process.exit(1);
 }
 const API = TEST ?? 'https://androidpublisher.googleapis.com';
-const TOKEN_URL = TEST ? `${TEST}/token` : 'https://oauth2.googleapis.com/token';
-const SCOPE = 'https://www.googleapis.com/auth/androidpublisher';
 const IMAGE_TYPES = ['icon', 'featureGraphic', 'phoneScreenshots'];
 const NOMS = {
   icon: 'icône',
@@ -139,47 +138,11 @@ function trouverApp(app) {
 
 // ---------------------------------------------------------------- Google Play
 
-const b64url = (x) => Buffer.from(x).toString('base64url');
-
-async function jeton(json) {
-  let sa;
-  try {
-    sa = JSON.parse(json);
-  } catch {
-    stop('Le secret PLAY_SERVICE_ACCOUNT_JSON ne contient pas un JSON valide.');
-  }
-  if (!sa.client_email || !sa.private_key) {
-    stop('Le secret PLAY_SERVICE_ACCOUNT_JSON ne ressemble pas à une clé de compte de service.');
-  }
-  const now = Math.floor(Date.now() / 1000);
-  const corps = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(
-    JSON.stringify({
-      iss: sa.client_email,
-      scope: SCOPE,
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: now,
-      exp: now + 3600,
-    }),
-  )}`;
-  const sig = crypto.createSign('RSA-SHA256').update(corps).sign(sa.private_key, 'base64url');
-  const r = await fetch(TOKEN_URL, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: `${corps}.${sig}`,
-    }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) {
-    stop(`Connexion à Google refusée (${r.status}) : ${j.error_description ?? j.error ?? '?'}.`);
-  }
-  return { token: j.access_token, compte: sa.client_email };
-}
-
 /** Explication en français simple des refus les plus courants. */
 function aide(status, message) {
-  if (status === 401) return 'La clé du compte de service est invalide ou révoquée.';
+  if (status === 401) {
+    return 'Jeton Google refusé ou expiré : vérifie les variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT.';
+  }
   if (status === 403) {
     return (
       'Le compte de service n’a pas les droits sur cette app. Play Console → Utilisateurs et ' +
@@ -382,9 +345,9 @@ async function main() {
     return;
   }
 
-  const json = process.env.PLAY_SERVICE_ACCOUNT_JSON;
-  if (!json) stop('Secret PLAY_SERVICE_ACCOUNT_JSON absent : impossible de joindre Google Play.');
-  const { token, compte } = await jeton(json);
+  const token = process.env.PLAY_ACCESS_TOKEN;
+  if (!token) stop('Jeton Google absent (PLAY_ACCESS_TOKEN) : impossible de joindre Google Play.');
+  const compte = process.env.PLAY_SERVICE_ACCOUNT ?? '(adresse non précisée)';
   const appel = client(local.pkg, token);
   console.log(`Compte de service : ${compte}`);
   const codes = Object.keys(local.langues);

@@ -5,7 +5,9 @@ name: Build TEST
 #
 # Google Play (CLAUDE.md §6) : en plus de l'APK, un AAB signé avec la clé d'envoi
 # (upload key) est fabriqué dès que ses secrets existent, puis envoyé sur la piste
-# « internal » de la fiche DEV (com.studio_outlap.<nomapp>.test) quand la variable PLAY_DEV_ENVOI vaut « oui ».
+# « internal » de la fiche DEV (com.studio_outlap.<nomapp>.test) quand la variable PLAY_DEV_ENVOI vaut « oui »,
+# par le job « play », sans clé : Workload Identity Federation (variables PLAY_WIF_PROVIDER et
+# PLAY_SERVICE_ACCOUNT, CLAUDE.md §12). Seul ce job reçoit la permission id-token: write.
 # L'APK sera retiré quand l'envoi vers Play fonctionnera.
 on:
   push:
@@ -203,9 +205,12 @@ jobs:
             *) echo "::error::Identifiant inattendu pour la variante DEV : $PKG"; exit 1 ;;
           esac
           echo "package=$PKG" >> "$GITHUB_OUTPUT"
-          F="${{ github.workspace }}/$SLUG-dev-${{ github.run_number }}.aab"
-          cp "$AAB" "$F"
-          echo "fichier=$F" >> "$GITHUB_OUTPUT"
+          # Dossier de l'artefact : l'AAB et son identifiant (relu par le job « play »).
+          D="${{ github.workspace }}/aab-dev"
+          mkdir -p "$D"
+          cp "$AAB" "$D/$SLUG-dev-${{ github.run_number }}.aab"
+          echo "$PKG" > "$D/paquet.txt"
+          echo "dossier=$D" >> "$GITHUB_OUTPUT"
 
       - name: Nettoyer la clé
         if: always()
@@ -217,43 +222,9 @@ jobs:
         if: steps.cle.outputs.ok == 'oui'
         with:
           name: ${{ matrix.app.slug }}-dev-${{ github.run_number }}-aab
-          path: ${{ steps.aab.outputs.fichier }}
+          path: ${{ steps.aab.outputs.dossier }}
           retention-days: 7
           if-no-files-found: error
-
-      - name: Envoi vers Google Play activé ?
-        id: play
-        if: steps.cle.outputs.ok == 'oui'
-        env:
-          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          ENVOI: ${{ vars.PLAY_DEV_ENVOI }}
-          REF: ${{ github.ref }}
-        run: |
-          if [ "$ENVOI" != "oui" ]; then
-            echo "ok=non" >> "$GITHUB_OUTPUT"
-            echo "::notice::Envoi vers Google Play désactivé (variable PLAY_DEV_ENVOI différente de « oui »)."
-          elif [ -z "$SA" ]; then
-            echo "ok=non" >> "$GITHUB_OUTPUT"
-            echo "::error::PLAY_DEV_ENVOI vaut « oui » mais le secret PLAY_SERVICE_ACCOUNT_JSON est absent."
-            exit 1
-          elif [ "$REF" != "refs/heads/develop" ]; then
-            echo "ok=non" >> "$GITHUB_OUTPUT"
-            echo "::notice::Envoi vers Google Play seulement depuis develop (ici : $REF)."
-          else
-            echo "ok=oui" >> "$GITHUB_OUTPUT"
-          fi
-
-      # Piste « internal » de la fiche DEV uniquement : jamais de production depuis ce workflow.
-      - name: Envoyer sur Google Play (test interne DEV)
-        if: steps.play.outputs.ok == 'oui'
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: ${{ steps.aab.outputs.package }}
-          releaseFiles: ${{ steps.aab.outputs.fichier }}
-          releaseName: TEST n°${{ github.run_number }}
-          tracks: internal
-          status: ${{ vars.PLAY_DEV_STATUT || 'completed' }}
 
       # Plus d'APK public dans les releases (décision du 09/12/2026 : distribution par Google Play).
       # En attendant Play, l'APK de test reste téléchargeable 7 jours dans l'onglet Actions
@@ -352,10 +323,80 @@ jobs:
               gh release delete "$T" --yes --cleanup-tag 2>/dev/null || true
             done
 
+  # Envoi de l'AAB DEV sur Google Play, piste « internal » de la fiche ….test uniquement :
+  # jamais de production depuis ce workflow. Sans clé : GitHub fournit un jeton d'identité
+  # (OIDC) que Google échange contre un accès temporaire au compte de service, seulement pour
+  # ce dépôt, la branche develop et ce workflow (scripts/creer-acces-sans-cle.sh).
+  play:
+    name: Envoyer ${{ matrix.app.displayName }} sur Google Play (test interne DEV)
+    needs: [detecter, construire]
+    if: needs.detecter.outputs.aucune == 'non' && vars.PLAY_DEV_ENVOI == 'oui' && github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJson(needs.detecter.outputs.apps) }}
+    steps:
+      - name: Réglages Google présents ?
+        env:
+          FOURNISSEUR: ${{ vars.PLAY_WIF_PROVIDER }}
+          COMPTE: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
+            echo "::error::PLAY_DEV_ENVOI vaut « oui » mais les variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT manquent (scripts/creer-acces-sans-cle.sh, CLAUDE.md §12)."
+            exit 1
+          fi
+
+      # Exigé par google-github-actions/auth avant lui (fichier d'identifiants dans le dossier).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.app.slug }}-dev-${{ github.run_number }}-aab
+          path: ${{ runner.temp }}/aab-dev
+
+      - name: Vérifier l'AAB à envoyer
+        id: aab
+        env:
+          D: ${{ runner.temp }}/aab-dev
+        run: |
+          PKG=$(head -1 "$D/paquet.txt")
+          case "$PKG" in
+            com.studio_outlap.*.test) ;;
+            *) echo "::error::Identifiant inattendu pour la variante DEV : $PKG"; exit 1 ;;
+          esac
+          AAB=$(find "$D" -maxdepth 1 -name '*.aab' | head -1)
+          if [ -z "$AAB" ]; then echo "::error::Aucun AAB dans l'artefact."; exit 1; fi
+          echo "package=$PKG" >> "$GITHUB_OUTPUT"
+          echo "fichier=$AAB" >> "$GITHUB_OUTPUT"
+
+      - name: Connexion à Google sans clé
+        id: google
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.PLAY_WIF_PROVIDER }}
+          service_account: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+
+      # L'action lit le fichier d'identifiants temporaires créé par l'étape précédente
+      # (aucune clé : il ne contient que de quoi redemander un jeton à GitHub, dans ce job).
+      - name: Envoyer sur Google Play (test interne DEV)
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJson: ${{ steps.google.outputs.credentials_file_path }}
+          packageName: ${{ steps.aab.outputs.package }}
+          releaseFiles: ${{ steps.aab.outputs.fichier }}
+          releaseName: TEST n°${{ github.run_number }}
+          tracks: internal
+          status: ${{ vars.PLAY_DEV_STATUT || 'completed' }}
+
   echec:
     name: Signaler l'échec sur les fiches de validation
-    needs: [detecter, verifier, construire]
-    if: always() && needs.detecter.outputs.aucune == 'non' && (needs.verifier.result == 'failure' || needs.construire.result == 'failure')
+    needs: [detecter, verifier, construire, play]
+    if: always() && needs.detecter.outputs.aucune == 'non' && (needs.verifier.result == 'failure' || needs.construire.result == 'failure' || needs.play.result == 'failure')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -366,9 +407,12 @@ jobs:
           APPS: ${{ needs.detecter.outputs.apps }}
           RES_VERIF: ${{ needs.verifier.result }}
           RES_BUILD: ${{ needs.construire.result }}
+          RES_PLAY: ${{ needs.play.result }}
         run: |
           if [ "$RES_VERIF" = "failure" ]; then
             RAISON="les contrôles qualité (lint, format, types, tests, expo-doctor) ont échoué"
+          elif [ "$RES_BUILD" != "failure" ] && [ "$RES_PLAY" = "failure" ]; then
+            RAISON="l’envoi vers Google Play (test interne) a échoué ; la version TEST est fabriquée"
           else
             RAISON="la fabrication, la signature (APK ou AAB) ou l’envoi vers Google Play a échoué"
           fi

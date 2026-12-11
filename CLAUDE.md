@@ -192,8 +192,17 @@ Un seul dépôt, deux branches :
 - Le build produit un **AAB** (Android App Bundle), pas un APK. Google Play ne distribue que des AAB.
 - L'AAB est signé avec la **clé d'envoi** (upload key). **Play App Signing** est activé :
   Google garde la clé de distribution et signe ce qu'il envoie aux téléphones (voir section 7).
-- L'envoi vers Google Play se fait **par workflow**, avec un **compte de service Google**
-  stocké uniquement dans le secret GitHub `PLAY_SERVICE_ACCOUNT_JSON` (jamais dans le dépôt).
+- L'envoi vers Google Play se fait **par workflow**, au nom du compte de service Google
+  `github-play@studio-outlap-play.iam.gserviceaccount.com`, **sans aucune clé** (décision du
+  propriétaire du 11/12/2026) : **Workload Identity Federation**. GitHub donne au job d'envoi
+  une attestation signée (« je suis tel workflow, de tel dépôt, sur telle branche ») ; Google la
+  vérifie et donne en échange un accès temporaire (1 heure au plus). Rien à voler, rien à
+  renouveler. Google n'accepte que le dépôt `studio-outlap/apps`, la branche `develop` et les
+  deux workflows `build-test.yml` et `play-listing.yml` (règle posée par
+  `scripts/creer-acces-sans-cle.sh`). **Jamais de clé JSON** de compte de service : Google la
+  bloque par une règle de l'organisation, et on ne la contourne pas.
+- Seuls les jobs qui parlent à Google (`play` dans `build-test.yml`, `fiches` dans
+  `play-listing.yml`) ont la permission `id-token: write` ; un test le vérifie.
 - Les **tags et releases GitHub restent comme journal des versions**, sans aucun APK ni AAB joint.
 
 ### Workflow 1 — Build TEST (automatique)
@@ -206,14 +215,17 @@ Un seul dépôt, deux branches :
   (versionCode = numéro de la version TEST, `github.run_number`, toujours croissant), vérifier
   son empreinte (variable `PLAY_UPLOAD_KEY_SHA256`) et son identifiant (`….test` obligatoire), puis
   l'envoyer sur la piste **`internal`** de la fiche `….test` avec l'action
-  `r0adkll/upload-google-play` épinglée par SHA (v1.1.5). Jamais d'autre piste, jamais la PROD.
+  `r0adkll/upload-google-play` épinglée par SHA (v1.1.5), dans un job à part (`play`) qui se
+  connecte à Google sans clé (`google-github-actions/auth` v3.0.0, épinglée par SHA).
+  Jamais d'autre piste, jamais la PROD.
   Seulement depuis `develop`, après `check`. Le groupe DEV reçoit la mise à jour par le Play Store.
 - Réglages GitHub (Settings → Secrets and variables → Actions) :
   | Nom | Type | Rôle |
   |---|---|---|
   | `PLAY_UPLOAD_KEYSTORE_BASE64` | secret | clé d'envoi, en base64 |
   | `PLAY_UPLOAD_KEYSTORE_PASSWORD` | secret | son mot de passe (alias fixe `studio-outlap-upload`) |
-  | `PLAY_SERVICE_ACCOUNT_JSON` | secret | clé JSON du compte de service Google |
+  | `PLAY_WIF_PROVIDER` | variable | fournisseur d'identité Google (`projects/<numéro>/locations/global/workloadIdentityPools/github-actions/providers/studio-outlap-apps`), affiché par `scripts/creer-acces-sans-cle.sh` |
+  | `PLAY_SERVICE_ACCOUNT` | variable | `github-play@studio-outlap-play.iam.gserviceaccount.com` |
   | `PLAY_UPLOAD_KEY_SHA256` | variable | empreinte publique de la clé d'envoi (contrôle) |
   | `PLAY_DEV_ENVOI` | variable | `oui` pour activer l'envoi vers Play |
   | `PLAY_DEV_STATUT` | variable (facultative) | `draft` si Google répond « Only releases with status draft may be created on draft app » ; sinon absente (`completed`) |
@@ -364,8 +376,10 @@ Ce mécanisme et le dialogue de validation dans Claude Code mènent au même wor
 - Clé créée le 07/12/2026, alias `studio-outlap`, RSA 4096, valable jusqu'au 24/04/2054.
 - Secrets GitHub attendus : `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`
   (clé `studio-outlap`, APK provisoire), `PLAY_UPLOAD_KEYSTORE_BASE64`, `PLAY_UPLOAD_KEYSTORE_PASSWORD`
-  (clé d'envoi) et `PLAY_SERVICE_ACCOUNT_JSON` : le compte de service Google qui envoie les AAB
-  sur Play. Aucun ne doit **jamais** être dans un fichier du dépôt.
+  (clé d'envoi). Aucun ne doit **jamais** être dans un fichier du dépôt. L'accès à Google Play
+  ne demande **aucun secret** : Workload Identity Federation, avec deux simples variables
+  (`PLAY_WIF_PROVIDER`, `PLAY_SERVICE_ACCOUNT`, voir section 6). Il n'existe pas de clé JSON de
+  compte de service et il ne doit jamais en exister.
 - Empreinte SHA-256 de la clé : `91:75:39:EA:FC:E3:D9:84:7F:D9:1D:81:78:5C:91:52:14:2C:39:7E:15:58:D2:57:5C:C9:69:B3:A6:7B:BA:CB`
 - Avant chaque push : vérifier qu'aucun secret (clé, mot de passe, token, fichier de compte
   de service) n'est commité. C'est automatique : `scripts/check-secrets.mjs` contrôle tous les
@@ -499,16 +513,36 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
      télécharger l'artefact `<nom-app>-dev-<n>-aab`, le dézipper, et l'envoyer **à la main** dans
      la Play Console : fiche DEV → Tester → Tests internes → Créer une version. Google enregistre
      alors la clé d'envoi (Play App Signing, clé gérée par Google).
-  3. **Compte de service** (Google Cloud) : créer un projet, activer l'API
-     « Google Play Android Developer API », créer un compte de service **sans aucun rôle Cloud**,
-     créer sa clé JSON (si l'organisation `studio-outlap.com` bloque la création de clé, un
-     administrateur lève la règle « Disable service account key creation » pour ce projet seulement).
-  4. **Play Console** → Utilisateurs et autorisations → inviter l'adresse du compte de service,
-     **uniquement sur l'app DEV**, avec les seuls droits « Afficher les informations sur
-     l'application », « Publier des applications dans les canaux de test » et « Gérer la présence
-     sur le Play Store » (ce dernier pour les fiches, voir plus bas). Aucun droit de compte.
-  5. **GitHub** : secret `PLAY_SERVICE_ACCOUNT_JSON` (tout le contenu du fichier JSON), puis
-     variable `PLAY_DEV_ENVOI` = `oui`. Supprimer le fichier JSON de l'ordinateur ensuite.
+  3. **Accès sans clé** (Google Cloud, déjà prêt : projet `studio-outlap-play`, compte de service
+     `github-play@studio-outlap-play.iam.gserviceaccount.com` sans aucun rôle). **Aucune clé JSON** :
+     a. Ouvrir https://shell.cloud.google.com en étant connecté avec `dev@studio-outlap.com`.
+     b. Récupérer le script : taper
+        `curl -fsSLO https://raw.githubusercontent.com/studio-outlap/apps/develop/scripts/creer-acces-sans-cle.sh`
+        puis Entrée (ou menu ⋮ → « Importer » et choisir le fichier).
+     c. Taper `bash creer-acces-sans-cle.sh` puis Entrée. Si Google demande une autorisation,
+        cliquer « Autoriser ». Le script active les API nécessaires (dont « Google Play Android
+        Developer API »), crée le pool `github-actions` et le fournisseur `studio-outlap-apps`,
+        et autorise **seulement** le dépôt `studio-outlap/apps`, branche `develop`, workflows
+        `build-test.yml` et `play-listing.yml`. Il peut être relancé sans danger.
+     d. À la fin, il affiche **deux valeurs**. Les recopier dans GitHub : dépôt → Settings →
+        Secrets and variables → Actions → onglet **« Variables »** (pas « Secrets » : ce ne sont
+        pas des secrets) → « New repository variable » :
+        `PLAY_WIF_PROVIDER` (la longue valeur `projects/…/providers/studio-outlap-apps`) et
+        `PLAY_SERVICE_ACCOUNT` (l'adresse `github-play@…`).
+     e. Si un jour un de ces deux workflows est renommé, ou si l'envoi doit partir d'une autre
+        branche, il faut modifier puis relancer le script, sinon Google refuse.
+  4. **Play Console** (connecté avec `contact@studio-outlap.com`) → « Utilisateurs et
+     autorisations » → « Inviter de nouveaux utilisateurs » → adresse
+     `github-play@studio-outlap-play.iam.gserviceaccount.com` → onglet « Autorisations de
+     l'application » → « Ajouter une application » → **seulement « The Five Crowns DEV »** →
+     cocher uniquement : « Afficher les informations sur l'application et télécharger des rapports
+     groupés (lecture seule) », « Publier des applications dans les canaux de test » et « Gérer la
+     présence sur le Play Store » (ce dernier pour les fiches, voir plus bas). Onglet
+     « Autorisations du compte » : **rien**. Inviter. (Un compte de service n'a pas besoin
+     d'accepter l'invitation.)
+  5. **GitHub** : variable `PLAY_DEV_ENVOI` = `oui` (envoi des AAB DEV) et, quand on veut que les
+     fiches DEV soient écrites, `PLAY_FICHES_DEV_ENVOI` = `oui`. Avant cela, l'essai à blanc des
+     fiches permet de vérifier que la connexion à Google marche, sans rien écrire.
   6. Pousser sur `develop` : la version arrive dans le test interne. Quand ça a marché une fois,
      Claude Code retire les étapes APK de `build-test.yml`.
 - Avant tout test, Google exige aussi : description, icône, captures, politique de

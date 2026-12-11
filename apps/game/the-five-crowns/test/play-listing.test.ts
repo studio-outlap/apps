@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 // scripts/play-listing.mjs (envoi des fiches Play Store), contre un faux serveur Google
-// lancé sur cette machine : aucune connexion à Google, aucun vrai compte de service.
+// lancé sur cette machine : aucune connexion à Google, aucun vrai jeton.
 import { Buffer } from 'node:buffer';
 import { execFileSync, spawn } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -16,12 +16,12 @@ const images = path.join(__dirname, '../play-store/images');
 const DEV = 'com.studio_outlap.thefivecrowns.test';
 const PROD = 'com.studio_outlap.thefivecrowns';
 
-// Compte de service jetable, créé pour le test (rien n'est écrit sur le disque).
-const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
-const SA = JSON.stringify({
-  client_email: 'essai@exemple.iam.gserviceaccount.com',
-  private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
-});
+// Jeton d'accès factice : dans le workflow, il vient de Google (Workload Identity Federation,
+// sans clé) ; ici, seul le faux serveur l'accepte.
+const JETON = {
+  PLAY_ACCESS_TOKEN: 'jeton',
+  PLAY_SERVICE_ACCOUNT: 'essai@exemple.iam.gserviceaccount.com',
+};
 
 type Listing = { title?: string; shortDescription?: string; fullDescription?: string };
 type Fiche = {
@@ -46,16 +46,6 @@ function fauxGoogle(apps: Record<string, Fiche>, opts: Options = {}) {
         res.end(JSON.stringify(j));
       };
       const err = (status: number, message: string) => send(status, { error: { message } });
-      if (url.pathname === '/token') {
-        const [h, p, s] = new URLSearchParams(body.toString()).get('assertion')!.split('.');
-        const ok = crypto.verify(
-          'RSA-SHA256',
-          Buffer.from(`${h}.${p}`),
-          publicKey,
-          Buffer.from(s!, 'base64url'),
-        );
-        return ok ? send(200, { access_token: 'jeton' }) : err(401, 'mauvaise signature');
-      }
       if (req.headers.authorization !== 'Bearer jeton') return err(401, 'non connecté');
       const m = /^(\/upload)?\/androidpublisher\/v3\/applications\/([^/]+)\/edits(.*)$/.exec(
         url.pathname,
@@ -170,7 +160,7 @@ async function avec(
   await new Promise<void>((ok) => g.server.listen(0, '127.0.0.1', ok));
   const port = (g.server.address() as AddressInfo).port;
   try {
-    await fn({ PLAY_API_TEST: `http://127.0.0.1:${port}`, PLAY_SERVICE_ACCOUNT_JSON: SA }, g);
+    await fn({ PLAY_API_TEST: `http://127.0.0.1:${port}`, ...JETON }, g);
   } finally {
     g.server.close();
   }
@@ -321,10 +311,21 @@ describe('envoi des fiches Play Store', () => {
     }
   });
 
+  it('s’arrête sans jeton Google, avant tout appel', async () => {
+    await avec({ [DEV]: vide() }, async (env, g) => {
+      const r = await lancer(['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'essai'], {
+        PLAY_API_TEST: env.PLAY_API_TEST!,
+      });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('PLAY_ACCESS_TOKEN');
+      expect(g.journal).toEqual([]);
+    });
+  });
+
   it('refuse une adresse de test qui n’est pas sur cette machine', async () => {
     const r = await lancer(['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'essai'], {
       PLAY_API_TEST: 'http://exemple.com:80',
-      PLAY_SERVICE_ACCOUNT_JSON: SA,
+      ...JETON,
     });
     expect(r.code).toBe(1);
     expect(r.out).toContain('127.0.0.1');
@@ -349,5 +350,49 @@ describe('Build TEST et fiches Play Store', () => {
         'apps/game/the-five-crowns/src/App.tsx',
       ),
     ).toEqual(['the-five-crowns']);
+  });
+});
+
+describe('Accès à Google sans clé (Workload Identity Federation)', () => {
+  const wf = (nom: string) => fs.readFileSync(path.join(root, '.github/workflows', nom), 'utf8');
+  /** Découpe un workflow en jobs (texte de chaque job sous « jobs: »). */
+  const jobs = (texte: string) => {
+    const bloc = texte.slice(texte.indexOf('\njobs:\n') + 7);
+    const res: Record<string, string> = {};
+    for (const part of bloc.split(/\n(?=  [a-z][\w-]*:\n)/)) {
+      const m = /^\s*([a-z][\w-]*):\n/.exec(part);
+      if (m) res[m[1]!] = part;
+    }
+    return res;
+  };
+
+  it.each([
+    ['build-test.yml', 'play'],
+    ['play-listing.yml', 'fiches'],
+  ])('%s : aucune clé JSON, id-token seulement dans le job %s', (nom, job) => {
+    const texte = wf(nom);
+    expect(texte).not.toContain('PLAY_SERVICE_ACCOUNT_JSON');
+    expect(texte).not.toContain('credentials_json');
+    const j = jobs(texte);
+    expect(Object.keys(j)).toContain(job);
+    for (const [nomJob, corps] of Object.entries(j)) {
+      expect([nomJob, corps.includes('id-token: write')]).toEqual([nomJob, nomJob === job]);
+    }
+    // Permissions communes à tout le workflow (bloc « permissions: » en tête de fichier).
+    const communes = /\npermissions:\n((?: {2}.*\n)+)/.exec(texte)![1]!;
+    expect(communes).not.toContain('id-token');
+    expect(j[job]).toMatch(/google-github-actions\/auth@[0-9a-f]{40}/);
+    expect(j[job]).toContain('vars.PLAY_WIF_PROVIDER');
+    expect(j[job]).toContain('vars.PLAY_SERVICE_ACCOUNT');
+  });
+
+  it('le script Cloud Shell limite l’accès au dépôt, à develop et aux deux workflows', () => {
+    const sh = fs.readFileSync(path.join(root, 'scripts/creer-acces-sans-cle.sh'), 'utf8');
+    expect(sh).toContain('BRANCHE="refs/heads/develop"');
+    expect(sh).toContain('assertion.ref_type');
+    expect(sh).toContain('.github/workflows/build-test.yml@${BRANCHE}');
+    expect(sh).toContain('.github/workflows/play-listing.yml@${BRANCHE}');
+    expect(sh).toContain('roles/iam.workloadIdentityUser');
+    expect(sh).not.toContain('keys create');
   });
 });

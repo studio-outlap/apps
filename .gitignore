@@ -29,3 +29,6 @@ Thumbs.db
 
 # sauvegarde locale du poste de travail (ne pas publier)
 sauvegarde/
+
+# identifiants temporaires de google-github-actions/auth (jamais à commiter)
+gha-creds-*.json

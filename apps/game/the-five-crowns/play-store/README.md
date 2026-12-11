@@ -16,7 +16,8 @@ ce qui demande l'accord explicite du propriétaire (CLAUDE.md §6).
 ## Envoi automatique (workflow « Fiches Play Store »)
 
 Le workflow `.github/workflows/play-listing.yml` envoie ces fichiers à Google Play par l'API
-(détails et droits du compte de service : CLAUDE.md §12) :
+sans aucune clé (Workload Identity Federation ; mise en route et droits du compte de service :
+CLAUDE.md §12) :
 
 - **DEV** : tout seul, quand un fichier de ce dossier change sur `develop`. Tant que la variable
   GitHub `PLAY_FICHES_DEV_ENVOI` ne vaut pas `oui`, il fait seulement un **essai à blanc** :
