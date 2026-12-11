@@ -21,8 +21,16 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
   La clé de distribution est créée et gardée par Google (Play App Signing).
 - L'ancienne clé `studio-outlap` (secrets `ANDROID_KEYSTORE_*`) ne signe plus que l'APK
   provisoire du build TEST.
-- Le compte de service Google qui publie sur Play vit uniquement dans un secret GitHub
-  (`PLAY_SERVICE_ACCOUNT_JSON`), jamais dans un fichier du dépôt, jamais affiché dans un log.
+- L'accès à Google Play se fait **sans aucune clé** (Workload Identity Federation, décision du
+  propriétaire du 11/12/2026) : le job d'envoi reçoit de GitHub une attestation OIDC que Google
+  échange contre un accès temporaire au compte de service `github-play@…`. Il n'existe **pas** de
+  clé JSON de compte de service et il ne faut jamais en créer, en demander une ni proposer de
+  lever la règle d'organisation qui les bloque. Le jeton temporaire n'est jamais affiché dans
+  un log ni écrit dans un fichier du dépôt (`gha-creds-*.json` est dans `.gitignore`).
+- La condition du fournisseur d'identité Google (`scripts/creer-acces-sans-cle.sh`) reste
+  stricte : dépôt `studio-outlap/apps` (nom et numéros), `ref == refs/heads/develop`,
+  `ref_type == branch`, et seulement les workflows `build-test.yml` et `play-listing.yml`
+  de `develop`. Jamais de joker (`*`), jamais `pull_request`, jamais une autre branche.
 - `.gitignore` bloque déjà `*.jks`, `*.keystore`, `*.p12`, `.env*`, `*.base64`.
   Ne jamais contourner cette règle, même « temporairement ». Ne jamais commiter un fichier
   `*.json` contenant `"private_key"` ou `"type": "service_account"`.
@@ -53,12 +61,23 @@ Depuis le 09/12/2026, toutes les apps sont distribuées **uniquement par Google 
 - Les entrées non maîtrisées (titre d'issue, corps d'un commentaire, nom de branche)
   ne doivent jamais être insérées telles quelles dans une commande shell.
 - Actions épinglées par SHA complet (avec la version en commentaire), en particulier
-  `r0adkll/upload-google-play`, qui reçoit la clé du compte de service.
+  `r0adkll/upload-google-play` et `google-github-actions/auth`, qui touchent à l'accès Google.
+- `id-token: write` seulement dans les jobs qui parlent à Google (`play` de `build-test.yml`,
+  `fiches` de `play-listing.yml`), jamais au niveau du workflow ni dans un job qui exécute
+  des commandes venues d'ailleurs (un test le vérifie).
 - L'envoi vers Google Play : seulement sur un push de `develop` (jamais sur un événement
   déclenchable par un tiers : `pull_request`, `issue_comment` d'un autre auteur…), seulement
   la piste `internal` de la fiche `….test`, et l'identifiant du paquet est vérifié avant l'envoi.
-  Le compte de service n'a dans la Play Console que les droits « voir l'app » et « publier dans
-  les canaux de test », sur la seule app concernée, et aucun rôle Google Cloud.
+  Le compte de service n'a dans la Play Console que les droits « voir l'app », « publier dans
+  les canaux de test » et « gérer la présence sur le Play Store », sur la seule app concernée,
+  et aucun rôle Google Cloud (seul le pool GitHub a `roles/iam.workloadIdentityUser` sur lui).
+- Fiches Play Store (`play-listing.yml`, `scripts/play-listing.mjs`) : seulement depuis
+  `develop` ; DEV sur push ou à la main, PROD seulement à la main par le propriétaire
+  (`github.repository_owner`) avec l'identifiant PROD recopié en confirmation. Les entrées
+  du lancement manuel passent par `env:` et le nom d'app est validé (`^[a-z0-9-]+$`). Le
+  workflow n'a que `contents: read` (plus `id-token: write` dans le seul job `fiches`), ne
+  touche qu'aux fiches (jamais aux versions ni aux pistes), et n'affiche jamais le jeton. L'adresse de test
+  `PLAY_API_TEST` n'accepte que `http://127.0.0.1:<port>` (faux serveur des tests).
 - Aucun APK ou AAB joint à une release GitHub : les releases ne sont qu'un journal des versions.
 
 ## 4. Les données des utilisateurs
