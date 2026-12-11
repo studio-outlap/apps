@@ -175,7 +175,7 @@ describe('état Google Play de la piste alpha (scripts/play-etat.mjs)', () => {
   });
 });
 
-describe('play-listing.yml : contrôle horaire', () => {
+describe('play-listing.yml : contrôle de l’état toutes les 4 heures', () => {
   const texte = fs.readFileSync(path.join(root, '.github/workflows/play-listing.yml'), 'utf8');
   const job = (nom: string, suivant: string | null) =>
     texte.slice(
@@ -183,8 +183,10 @@ describe('play-listing.yml : contrôle horaire', () => {
       suivant ? texte.indexOf(`\n  ${suivant}:\n`) : undefined,
     );
 
-  it('toutes les heures, sur main : relance seulement le mode « etat » sur develop', () => {
-    expect(texte).toMatch(/schedule:\n\s+# .*\n\s+- cron: '23 \* \* \* \*'/);
+  it('toutes les 4 heures, sur main : relance seulement le mode « etat » sur develop', () => {
+    expect(texte).toMatch(/schedule:\n\s+# .*\n\s+- cron: '23 \*\/4 \* \* \*'/);
+    // Un seul déclencheur planifié, donc un seul passage (toutes les apps à la fois).
+    expect(texte.match(/- cron:/g)).toHaveLength(1);
     const relance = job('relance', 'plan');
     expect(relance).toContain("if: github.event_name == 'schedule'");
     expect(relance).toMatch(/permissions:\n\s+actions: write\n\s+steps:/);
@@ -194,7 +196,7 @@ describe('play-listing.yml : contrôle horaire', () => {
 
   it('« etat » lit Google sans rien écrire ; « etat-fiche » écrit la fiche sans accès Google', () => {
     const etat = job('etat', 'etat-fiche');
-    expect(etat).toContain("github.ref == 'refs/heads/develop'");
+    expect(etat).toContain('if [ "$REF" != "refs/heads/develop" ]; then');
     expect(etat).toContain('node scripts/play-etat.mjs lire');
     expect(etat).not.toMatch(/issues: write|play-listing\.mjs/);
     const fiche = job('etat-fiche', null);
@@ -205,9 +207,27 @@ describe('play-listing.yml : contrôle horaire', () => {
     expect(fiche).toContain('!cancelled()');
     expect(fiche).not.toContain('always()');
     // Les autres déclencheurs ne relancent rien ; le contrôle a son propre groupe.
-    expect(job('plan', 'fiches')).toContain("if: github.event_name != 'schedule'");
+    expect(job('plan', 'fiches')).toContain(
+      "if: github.event_name != 'schedule' && inputs.mode != 'etat'",
+    );
+    expect(fiche).toContain("github.ref == 'refs/heads/develop'");
     expect(texte).toContain(
       "group: play-listing-${{ (github.event_name == 'schedule' || inputs.mode == 'etat') && 'etat' || 'fiches' }}",
     );
+  });
+
+  it('passage léger : un seul passage pour toutes les apps, sans installation inutile', () => {
+    const etat = job('etat', 'etat-fiche');
+    const fiche = job('etat-fiche', null);
+    for (const j of [etat, fiche]) {
+      expect(j).not.toContain('setup-node');
+      expect(j).not.toMatch(/npm (ci|install)/);
+      expect(j).toContain('sparse-checkout: |');
+      expect(j).toContain('timeout-minutes: 5');
+    }
+    // « etat » ne dépend d'aucun autre job et ne reçoit pas de nom d'app : toutes les apps.
+    expect(etat).not.toContain('needs:');
+    expect(etat).not.toContain('inputs.app');
+    expect(fiche).toContain('needs: etat');
   });
 });

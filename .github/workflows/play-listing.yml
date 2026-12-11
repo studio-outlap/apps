@@ -18,11 +18,14 @@ name: Fiches Play Store
 #   pour vérifier qu'elle correspond au dépôt. Le mode « essai » n'écrit rien.
 # - Accès à Google sans clé (Workload Identity Federation) : variables PLAY_WIF_PROVIDER et
 #   PLAY_SERVICE_ACCOUNT ; seuls les jobs « fiches » et « etat » ont la permission id-token: write.
-# - État de la piste « alpha » (test fermé) de chaque app PROD, toutes les heures, en LECTURE
-#   SEULE (tracks.releases.list) : le déclencheur « schedule » tourne sur main, où Google refuse
-#   la connexion ; le job « relance » relance donc ce workflow sur develop (mode « etat »). Le job
-#   « etat » lit Google, le job « etat-fiche » écrit le résultat dans la fiche GitHub (issue)
-#   étiquetée « etat-play », que le cockpit lit. Jamais la piste Production, aucune écriture.
+# - État de la piste « alpha » (test fermé) de TOUTES les apps PROD, toutes les 4 heures, en
+#   LECTURE SEULE (tracks.releases.list), en un seul passage : le déclencheur « schedule » tourne
+#   sur main, où Google refuse la connexion ; le job « relance » relance donc ce workflow sur
+#   develop (mode « etat »). Le job « etat » lit Google pour toutes les apps d'un coup, le job
+#   « etat-fiche » écrit le résultat dans la fiche GitHub (issue) étiquetée « etat-play », que le
+#   cockpit lit. Passage allégé : ni job « plan », ni installation de Node (celui du runner
+#   suffit), seulement les quelques fichiers utiles du dépôt. Jamais la piste Production, aucune
+#   écriture chez Google.
 on:
   push:
     branches: [develop]
@@ -31,12 +34,12 @@ on:
       - 'scripts/play-listing.mjs'
       - '.github/workflows/play-listing.yml'
   schedule:
-    # Toutes les heures, à la 23e minute (les heures pile sont encombrées chez GitHub).
-    - cron: '23 * * * *'
+    # Toutes les 4 heures (0 h 23, 4 h 23, 8 h 23… UTC ; les heures pile sont encombrées).
+    - cron: '23 */4 * * *'
   workflow_dispatch:
     inputs:
       app:
-        description: "Nom technique de l'app (ex. the-five-crowns)"
+        description: "Nom technique de l'app (ex. the-five-crowns) ; ignoré en mode etat (toutes les apps)"
         required: true
         default: the-five-crowns
         type: string
@@ -62,13 +65,13 @@ permissions:
   contents: read
 
 concurrency:
-  # Le contrôle horaire a son propre groupe : il n'annule jamais un envoi de fiche en attente.
+  # Le contrôle de l'état a son propre groupe : il n'annule jamais un envoi de fiche en attente.
   group: play-listing-${{ (github.event_name == 'schedule' || inputs.mode == 'etat') && 'etat' || 'fiches' }}
   cancel-in-progress: false
 
 jobs:
-  # 0. Contrôle horaire : sur main (schedule), aucun accès à Google ; relance seulement ce
-  # workflow sur develop en mode « etat » (lecture seule).
+  # 0. Contrôle toutes les 4 heures : sur main (schedule), aucun accès à Google ; relance
+  # seulement ce workflow sur develop en mode « etat » (lecture seule, toutes les apps).
   relance:
     name: Relancer le contrôle sur develop
     if: github.event_name == 'schedule'
@@ -87,13 +90,13 @@ jobs:
   # 1. Décider quoi faire (sans aucun accès à Google).
   plan:
     name: Quelles fiches ?
-    if: github.event_name != 'schedule'
+    # Le mode « etat » n'a pas besoin de ce job : ses propres jobs vérifient tout.
+    if: github.event_name != 'schedule' && inputs.mode != 'etat'
     runs-on: ubuntu-latest
     outputs:
       ok: ${{ steps.plan.outputs.ok }}
       apps: ${{ steps.plan.outputs.apps }}
       travaux: ${{ steps.plan.outputs.travaux }}
-      etat: ${{ steps.plan.outputs.etat }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, persist-credentials: false }
@@ -122,17 +125,9 @@ jobs:
             echo "::error::Fiches Play Store : seulement depuis develop (ici : $REF)."
             exit 1
           fi
-          # Contrôle de l'état (lecture seule) : pas de fiche à traiter.
-          if [ "$EVENT" = "workflow_dispatch" ] && [ "$IN_MODE" = "etat" ]; then
-            if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
-              echo "::error::Variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT absentes."
-              exit 1
-            fi
-            {
-              echo "ok=non"
-              echo "etat=oui"
-            } >> "$GITHUB_OUTPUT"
-            echo "État de la piste alpha (lecture seule)."
+          # Contrôle de l'état : traité par les jobs « etat » et « etat-fiche », jamais de fiche ici.
+          if [ "$IN_MODE" = "etat" ]; then
+            echo "ok=non" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "$ENVOI_DEV" = "oui" ]; then MODE_DEV=envoi; else MODE_DEV=essai; fi
@@ -239,23 +234,46 @@ jobs:
           done
           exit $ECHEC
 
-  # 3. État de la piste « alpha » de chaque app PROD, en lecture seule (tracks.releases.list).
-  # Seul job de ce contrôle qui peut demander un jeton d'identité GitHub (OIDC), sans clé.
+  # 3. État de la piste « alpha » de TOUTES les apps PROD, en un seul passage, en lecture seule
+  # (tracks.releases.list). Seul job de ce contrôle qui peut demander un jeton d'identité GitHub
+  # (OIDC), sans clé. Léger : Node du runner, seulement les fichiers lus par play-etat.mjs.
   etat:
     name: État Google Play (piste alpha, lecture seule)
-    needs: plan
-    if: needs.plan.outputs.etat == 'oui' && github.ref == 'refs/heads/develop'
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'etat'
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       id-token: write
     outputs:
       json: ${{ steps.lire.outputs.json }}
     steps:
+      - name: Vérifier (develop, accès sans clé)
+        env:
+          REF: ${{ github.ref }}
+          FOURNISSEUR: ${{ vars.PLAY_WIF_PROVIDER }}
+          COMPTE: ${{ vars.PLAY_SERVICE_ACCOUNT }}
+        run: |
+          if [ "$REF" != "refs/heads/develop" ]; then
+            echo "::error::État Google Play : seulement depuis develop (ici : $REF)."
+            exit 1
+          fi
+          if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
+            echo "::error::Variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT absentes."
+            exit 1
+          fi
+          node --version
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with:
+          persist-credentials: false
+          filter: 'blob:none'
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/play-etat.mjs
+            /scripts/list-apps.mjs
+            /apps/*/*/package.json
+            /apps/*/*/app.config.ts
 
       - name: Connexion à Google sans clé
         id: google
@@ -268,7 +286,7 @@ jobs:
           access_token_lifetime: 600s
           create_credentials_file: false
 
-      - name: Lire l'état (lecture seule)
+      - name: Lire l'état de toutes les apps (lecture seule)
         id: lire
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
@@ -279,18 +297,23 @@ jobs:
   # 4. Écrire l'état dans la fiche GitHub « État Google Play » (sans aucun accès à Google).
   etat-fiche:
     name: Fiche « État Google Play »
-    needs: [plan, etat]
+    needs: etat
     # Même si la lecture a échoué (la fiche le dit), mais pas si le passage a été annulé.
-    if: ${{ !cancelled() && needs.plan.outputs.etat == 'oui' && github.ref == 'refs/heads/develop' }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' && inputs.mode == 'etat' && github.ref == 'refs/heads/develop' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
       issues: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: 22 }
+        with:
+          persist-credentials: false
+          filter: 'blob:none'
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /scripts/play-etat.mjs
+            /scripts/list-apps.mjs
       - name: Mettre à jour la fiche
         env:
           GH_TOKEN: ${{ github.token }}

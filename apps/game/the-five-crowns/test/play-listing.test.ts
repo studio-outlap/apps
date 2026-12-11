@@ -528,9 +528,9 @@ describe('Accès à Google sans clé (Workload Identity Federation)', () => {
       'travaux=prod:envoi',
     );
     // Contrôle de l'état (lecture seule) : aucune fiche, seulement le job « etat ».
+    // (Ce job ne tourne d'ailleurs pas en mode « etat » ; s'il tournait, il ne ferait rien.)
     const etat = plan({ ...main, IN_VARIANTE: 'prod', IN_MODE: 'etat' });
     expect(etat.code).toBe(0);
-    expect(etat.out).toContain('etat=oui');
     expect(etat.out).toContain('ok=non');
     expect(etat.out).not.toContain('travaux=');
     // Hors develop : refusé.
