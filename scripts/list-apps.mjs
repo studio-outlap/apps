@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Liste les apps du dépôt, et dit lesquelles sont concernées par une liste de
- * fichiers modifiés. Une modification dans packages/ concerne toutes les apps.
+ * fichiers modifiés. Une modification dans packages/ concerne toutes les apps ;
+ * une modification des fiches Play Store (play-store/) n'en concerne aucune.
  *
  *   node scripts/list-apps.mjs            -> toutes les apps (JSON)
  *   node scripts/list-apps.mjs fichiers…  -> seulement celles qui ont changé
@@ -34,8 +35,17 @@ function displayNameOf(dir) {
   return m ? m[1] : '';
 }
 
-export function changedApps(files) {
+// Fiches Play Store : envoyées par leur propre workflow (play-listing.yml), elles ne
+// changent pas l'app et ne demandent donc pas de nouvelle version TEST.
+const FICHES_SEULEMENT = [
+  /^apps\/[^/]+\/[^/]+\/play-store\//,
+  /^scripts\/play-(listing|store-images)\.mjs$/,
+  /^\.github\/workflows\/play-listing\.yml$/,
+];
+
+export function changedApps(allFiles) {
   const apps = allApps();
+  const files = allFiles.filter((f) => !FICHES_SEULEMENT.some((re) => re.test(f)));
   const touchesEveryone = files.some(
     (f) => f.startsWith('packages/') || f.startsWith('.github/') || f.startsWith('scripts/'),
   );

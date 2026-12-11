@@ -173,6 +173,10 @@ Chaque app existe en deux variantes, construites à partir du même code
 >   L'envoi de la PROD (`com.studio_outlap.<nomapp>`) sur Play n'existe pas encore : il sera fait
 >   sur le même modèle que la DEV, et jamais sans l'accord explicite du propriétaire.
 > - Le retour arrière (workflow 3) n'existe pas encore.
+> - `play-listing.yml` (décision du propriétaire du 11/12/2026) envoie les **fiches Play Store**
+>   (textes, icône, image de présentation, captures) par l'API : DEV automatiquement quand
+>   `play-store/` change sur `develop` (essai à blanc tant que `PLAY_FICHES_DEV_ENVOI` ≠ `oui`),
+>   PROD seulement à la demande du propriétaire. Il ne touche jamais aux versions (section 12).
 > - Les versions 1.0.0 à 1.0.2 de Les 5 Rois ont été publiées en APK sur GitHub avant cette décision.
 
 Un seul dépôt, deux branches :
@@ -213,6 +217,7 @@ Un seul dépôt, deux branches :
   | `PLAY_UPLOAD_KEY_SHA256` | variable | empreinte publique de la clé d'envoi (contrôle) |
   | `PLAY_DEV_ENVOI` | variable | `oui` pour activer l'envoi vers Play |
   | `PLAY_DEV_STATUT` | variable (facultative) | `draft` si Google répond « Only releases with status draft may be created on draft app » ; sinon absente (`completed`) |
+  | `PLAY_FICHES_DEV_ENVOI` | variable | `oui` pour que `play-listing.yml` écrive la fiche DEV ; sinon essai à blanc seulement |
 - Ne garder que les 5 dernières pre-releases TEST par app (supprimer les plus anciennes).
 
 ### Workflow 2 — Promotion en PROD (sur validation du propriétaire) — ⚠️ arrêté, à réécrire pour Play
@@ -500,7 +505,8 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
      administrateur lève la règle « Disable service account key creation » pour ce projet seulement).
   4. **Play Console** → Utilisateurs et autorisations → inviter l'adresse du compte de service,
      **uniquement sur l'app DEV**, avec les seuls droits « Afficher les informations sur
-     l'application » et « Publier des applications dans les canaux de test ». Aucun droit de compte.
+     l'application », « Publier des applications dans les canaux de test » et « Gérer la présence
+     sur le Play Store » (ce dernier pour les fiches, voir plus bas). Aucun droit de compte.
   5. **GitHub** : secret `PLAY_SERVICE_ACCOUNT_JSON` (tout le contenu du fichier JSON), puis
      variable `PLAY_DEV_ENVOI` = `oui`. Supprimer le fichier JSON de l'ordinateur ensuite.
   6. Pousser sur `develop` : la version arrive dans le test interne. Quand ça a marché une fois,
@@ -509,11 +515,47 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   confidentialité, « Sécurité des données » (aucune donnée collectée), classification du contenu.
 - **Fiches Play Store** (11/12/2026) : textes (fr, en), icône, image de présentation et captures
   de chaque app dans `apps/<type>/<nom-app>/play-store/` (`fiche-prod.md`, `fiche-dev.md`,
-  `images/`), téléversés à la main par le propriétaire (mode d'emploi dans son `README.md`).
+  `images/`), envoyés par `play-listing.yml` (ci-dessous) ; à défaut, téléversés à la main
+  (mode d'emploi dans son `README.md`).
   La fiche DEV ne diffère de la PROD que par « DEV » dans le nom, une phrase au début des
   descriptions et le bandeau « DEV » de l'icône et de l'image de présentation ; un test le
   vérifie. Images refaites par `scripts/play-store-images.mjs` (The Five Crowns). Les
   descriptions doivent rester vraies : les mettre à jour quand l'app change.
+- **Envoi automatique des fiches** (`.github/workflows/play-listing.yml`, script
+  `scripts/play-listing.mjs`, décision du propriétaire du 11/12/2026) :
+  - API Google Play Developer, `edits.listings` (nom, descriptions courte et complète, par
+    langue) et `edits.images` (icône, image de présentation, captures du téléphone). Le script
+    lit d'abord la fiche en ligne, n'écrit que ce qui diffère (images comparées par empreinte
+    SHA-256), valide, puis **relit la fiche et vérifie** qu'elle est identique au dépôt. Les
+    langues absentes du dépôt et la vidéo sont laissées telles quelles.
+  - **Essai à blanc** (mode `essai`) : lit et compare, affiche les différences dans le résumé du
+    workflow, puis abandonne la modification ouverte : rien n'est écrit.
+  - **DEV** : à chaque push sur `develop` qui touche un dossier `play-store/` (ou ce workflow, ou
+    ce script : toutes les fiches DEV). Écrit seulement si la variable `PLAY_FICHES_DEV_ENVOI`
+    vaut `oui`, sinon essai à blanc. « Re-run all jobs » dans l'onglet Actions relance le dernier.
+  - **PROD** : uniquement à la main, par le propriétaire (onglet Actions → Fiches Play Store →
+    Run workflow : variante `prod`, mode `envoi`, et l'identifiant `com.studio_outlap.<nomapp>`
+    recopié dans « confirmation »). Le lancement manuel n'apparaît que lorsque le fichier du
+    workflow est aussi sur `main` : le copier sur `main` demande l'accord du propriétaire.
+    Ne jamais lancer l'envoi de la fiche PROD sans sa demande explicite.
+  - Une fiche modifiée seule ne fabrique plus de version TEST (`scripts/list-apps.mjs`).
+  - Jamais de version, de piste ni de mise en production dans ce workflow.
+  - **Droits du compte de service** (Play Console → Utilisateurs et autorisations → le compte de
+    service → Autorisations de l'application), **sur l'app DEV seulement** d'abord :
+    « Afficher les informations sur l'application et télécharger des rapports groupés (lecture
+    seule) », « Publier des applications dans les canaux de test », « Gérer la présence sur le
+    Play Store ». Rien d'autre, aucun droit au niveau du compte. Pour la PROD, ajouter plus tard
+    les mêmes droits sur cette seule app, avec l'accord du propriétaire.
+  - **Ce que l'API ne fait pas (reste à la main dans la Play Console)** : créer l'app ; envoyer le
+    tout premier AAB ; « Contenu de l'application » : politique de confidentialité, accès à
+    l'app, annonces, classification du contenu (questionnaire), public cible, appli d'actualité,
+    etc. ; catégorie ; pays et prix ; listes de testeurs ; demande d'accès à la production ;
+    « Envoyer les modifications pour examen » quand Google ne le fait pas tout seul.
+    **Possible par l'API mais laissé à la main** (rempli une fois, change rarement) :
+    « Sécurité des données » (fichier CSV), coordonnées (e-mail, site).
+  - Si Google répond qu'il faut valider sans envoyer à l'examen (`changesNotSentForReview`), le
+    script le fait et l'indique : le propriétaire clique alors « Envoyer les modifications pour
+    examen » dans « Vue d'ensemble de la publication ».
 - **Politique de confidentialité** (11/12/2026) : https://studio-outlap.com/the-five-crowns/confidentialite
   (anglais : `/the-five-crowns/privacy`), servie par le Worker Cloudflare `studio-outlap-site`
   dont le code est `site/studio-outlap.com/worker.js`. Le propriétaire le déploie en le collant
@@ -532,3 +574,5 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
   - https://support.google.com/googleplay/android-developer/answer/12085295?hl=fr (`REQUEST_INSTALL_PACKAGES`)
   - https://developers.google.com/android-publisher/getting_started?hl=fr (API Google Play, compte de service)
   - https://github.com/r0adkll/upload-google-play (action d'envoi, v1.1.5)
+  - https://developers.google.com/android-publisher/api-ref/rest/v3/edits.listings (fiches)
+  - https://developers.google.com/android-publisher/api-ref/rest/v3/edits.images (images)

@@ -13,6 +13,20 @@ Les **captures d'écran** sont les mêmes pour les deux apps : `images/captures/
 Remplir la fiche ne publie rien : la PROD reste vide tant qu'aucune version n'y est envoyée,
 ce qui demande l'accord explicite du propriétaire (CLAUDE.md §6).
 
+## Envoi automatique (workflow « Fiches Play Store »)
+
+Le workflow `.github/workflows/play-listing.yml` envoie ces fichiers à Google Play par l'API
+(détails et droits du compte de service : CLAUDE.md §12) :
+
+- **DEV** : tout seul, quand un fichier de ce dossier change sur `develop`. Tant que la variable
+  GitHub `PLAY_FICHES_DEV_ENVOI` ne vaut pas `oui`, il fait seulement un **essai à blanc** :
+  il lit la fiche en ligne et affiche les différences, sans rien écrire.
+- **PROD** : seulement quand le propriétaire le lance à la main (variante `prod`, mode `envoi`,
+  identifiant de l'app PROD recopié dans « confirmation »).
+
+Le résultat (fiche actuelle, différences, vérification finale) s'affiche dans le résumé du
+passage du workflow, onglet Actions. La méthode à la main ci-dessous reste valable si besoin.
+
 ## Fichiers
 
 | Élément demandé par Google | Exigence de Google | Fichier |
@@ -24,7 +38,7 @@ ce qui demande l'accord explicite du propriétaire (CLAUDE.md §6).
 | Image de présentation | PNG ou JPEG, 1024 × 500 | `images/<prod ou dev>/presentation-fr.png` (et `-en`) |
 | Captures d'écran (téléphone) | 2 à 8, PNG ou JPEG, 9:16 | `images/captures/fr/*.png` (et `en`) |
 
-## Remplir une fiche, étape par étape
+## Remplir une fiche à la main, étape par étape
 
 À faire une fois pour **The Five Crowns DEV**, puis une fois pour **The Five Crowns**.
 

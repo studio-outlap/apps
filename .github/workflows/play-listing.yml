@@ -1,0 +1,146 @@
+name: Fiches Play Store
+
+# Envoie les fiches Play Store (textes fr/en, icône, image de présentation, captures) de
+# apps/<type>/<nom-app>/play-store/ par l'API Google Play Developer (CLAUDE.md §12).
+# Ne touche jamais aux versions ni aux pistes : seulement à la fiche.
+#
+# - DEV (fiche « … DEV », identifiant ….test) : automatique à chaque push sur develop qui
+#   modifie un dossier play-store/ (ou ce workflow, ou son script : toutes les fiches DEV).
+#   Envoi réel si la variable PLAY_FICHES_DEV_ENVOI vaut « oui », sinon essai à blanc
+#   (lecture seule). « Re-run all jobs » dans l'onglet Actions relance le dernier passage.
+# - PROD : uniquement à la demande du propriétaire (onglet Actions → Fiches Play Store →
+#   Run workflow), variante « prod », mode « envoi », et l'identifiant de l'app PROD recopié
+#   dans « confirmation ». Ce lancement manuel n'existe qu'une fois ce fichier présent sur main.
+# - Chaque envoi lit d'abord la fiche en ligne, n'écrit que ce qui a changé, puis la relit
+#   pour vérifier qu'elle correspond au dépôt. Le mode « essai » n'écrit rien.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - 'apps/*/*/play-store/**'
+      - 'scripts/play-listing.mjs'
+      - '.github/workflows/play-listing.yml'
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "Nom technique de l'app (ex. the-five-crowns)"
+        required: true
+        default: the-five-crowns
+        type: string
+      variante:
+        description: 'Fiche à mettre à jour'
+        required: true
+        default: dev
+        type: choice
+        options: [dev, prod]
+      mode:
+        description: 'essai = lire et comparer sans rien écrire ; envoi = écrire sur Google Play'
+        required: true
+        default: essai
+        type: choice
+        options: [essai, envoi]
+      confirmation:
+        description: "PROD + envoi seulement : recopier l'identifiant de l'app PROD (ex. com.studio_outlap.thefivecrowns)"
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: play-listing
+  cancel-in-progress: false
+
+jobs:
+  fiches:
+    name: Fiches Play Store
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 22 }
+
+      - name: Que faire ?
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ACTEUR: ${{ github.actor }}
+          PROPRIETAIRE: ${{ github.repository_owner }}
+          AVANT: ${{ github.event.before }}
+          APRES: ${{ github.sha }}
+          IN_APP: ${{ inputs.app }}
+          IN_VARIANTE: ${{ inputs.variante }}
+          IN_MODE: ${{ inputs.mode }}
+          ENVOI_DEV: ${{ vars.PLAY_FICHES_DEV_ENVOI }}
+          SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ "$REF" != "refs/heads/develop" ]; then
+            echo "::error::Fiches Play Store : seulement depuis develop (ici : $REF)."
+            exit 1
+          fi
+          if [ "$EVENT" = "push" ]; then
+            VARIANTE=dev
+            if [ "$ENVOI_DEV" = "oui" ]; then MODE=envoi; else MODE=essai; fi
+            if echo "$AVANT" | grep -qE '^0+$'; then
+              FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
+            else
+              FICHIERS=$(git diff --name-only "$AVANT" "$APRES")
+            fi
+            # Le script ou ce workflow a changé : toutes les fiches sont revérifiées.
+            if echo "$FICHIERS" | grep -qE '^(scripts/play-listing\.mjs|\.github/workflows/play-listing\.yml)$'; then
+              FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
+            fi
+            APPS=$(echo "$FICHIERS" | grep -oE '^apps/[^/]+/[^/]+/play-store/' | cut -d/ -f3 | sort -u | tr '\n' ' ')
+          else
+            if ! echo "$IN_APP" | grep -qE '^[a-z0-9-]+$'; then
+              echo "::error::Nom d'app invalide : « $IN_APP »."
+              exit 1
+            fi
+            APPS="$IN_APP"
+            VARIANTE="$IN_VARIANTE"
+            MODE="$IN_MODE"
+            if [ "$VARIANTE" = "prod" ] && [ "$MODE" = "envoi" ] && [ "$ACTEUR" != "$PROPRIETAIRE" ]; then
+              echo "::error::Seul le propriétaire du dépôt ($PROPRIETAIRE) peut envoyer une fiche PROD."
+              exit 1
+            fi
+          fi
+          if [ -z "$SA" ]; then
+            echo "::notice::Secret PLAY_SERVICE_ACCOUNT_JSON absent : fiches non envoyées."
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "${APPS// /}" ]; then
+            echo "::notice::Aucune fiche modifiée."
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$EVENT" = "push" ] && [ "$MODE" = "essai" ]; then
+            echo "::notice::PLAY_FICHES_DEV_ENVOI différente de « oui » : essai à blanc seulement (rien n'est écrit)."
+          fi
+          {
+            echo "ok=oui"
+            echo "apps=$APPS"
+            echo "variante=$VARIANTE"
+            echo "mode=$MODE"
+          } >> "$GITHUB_OUTPUT"
+          echo "Apps : $APPS · variante : $VARIANTE · mode : $MODE"
+
+      - name: Lire, comparer et envoyer les fiches
+        if: steps.plan.outputs.ok == 'oui'
+        env:
+          APPS: ${{ steps.plan.outputs.apps }}
+          VARIANTE: ${{ steps.plan.outputs.variante }}
+          MODE: ${{ steps.plan.outputs.mode }}
+          CONFIRMATION_PROD: ${{ inputs.confirmation }}
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          ECHEC=0
+          for APP in $APPS; do
+            echo "::group::$APP ($VARIANTE, $MODE)"
+            node scripts/play-listing.mjs --app "$APP" --variante "$VARIANTE" --mode "$MODE" || ECHEC=1
+            echo "::endgroup::"
+          done
+          exit $ECHEC

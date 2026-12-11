@@ -1,0 +1,304 @@
+/**
+ * @jest-environment node
+ */
+// scripts/play-listing.mjs (envoi des fiches Play Store), contre un faux serveur Google
+// lancé sur cette machine : aucune connexion à Google, aucun vrai compte de service.
+import { Buffer } from 'node:buffer';
+import { execFileSync, spawn } from 'node:child_process';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import path from 'node:path';
+
+const root = path.join(__dirname, '../../../..');
+const images = path.join(__dirname, '../play-store/images');
+const DEV = 'com.studio_outlap.thefivecrowns.test';
+const PROD = 'com.studio_outlap.thefivecrowns';
+
+// Compte de service jetable, créé pour le test (rien n'est écrit sur le disque).
+const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+const SA = JSON.stringify({
+  client_email: 'essai@exemple.iam.gserviceaccount.com',
+  private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+});
+
+type Listing = { title?: string; shortDescription?: string; fullDescription?: string };
+type Fiche = {
+  listings: Record<string, Listing>;
+  images: Record<string, Record<string, string[]>>;
+};
+
+/** Faux Google Play : fiches validées, modifications ouvertes, compteur d'écritures. */
+function fauxGoogle(apps: Record<string, Fiche>, opts: { commitSansExamen?: boolean } = {}) {
+  const edits = new Map<string, { pkg: string; fiche: Fiche }>();
+  const journal: string[] = [];
+  let n = 0;
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const url = new URL(req.url!, 'http://x');
+      const send = (status: number, j: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json' });
+        res.end(JSON.stringify(j));
+      };
+      const err = (status: number, message: string) => send(status, { error: { message } });
+      if (url.pathname === '/token') {
+        const [h, p, s] = new URLSearchParams(body.toString()).get('assertion')!.split('.');
+        const ok = crypto.verify(
+          'RSA-SHA256',
+          Buffer.from(`${h}.${p}`),
+          publicKey,
+          Buffer.from(s!, 'base64url'),
+        );
+        return ok ? send(200, { access_token: 'jeton' }) : err(401, 'mauvaise signature');
+      }
+      if (req.headers.authorization !== 'Bearer jeton') return err(401, 'non connecté');
+      const m = /^(\/upload)?\/androidpublisher\/v3\/applications\/([^/]+)\/edits(.*)$/.exec(
+        url.pathname,
+      );
+      if (!m) return err(404, 'inconnu');
+      const pkg = m[2]!;
+      if (!apps[pkg]) return err(404, 'Package not found: ' + pkg);
+      journal.push(`${req.method} ${m[1] ?? ''}${m[3]}`);
+      const rest = m[3]!;
+      if (rest === '' && req.method === 'POST') {
+        const id = String(++n);
+        edits.set(id, { pkg, fiche: structuredClone(apps[pkg]!) });
+        return send(200, { id });
+      }
+      const e = /^\/([^/:]+)(:commit)?(?:\/listings(?:\/([^/]+)(?:\/([^/]+))?)?)?$/.exec(rest);
+      const edit = e && edits.get(e[1]!);
+      if (!e || !edit || edit.pkg !== pkg) return err(404, 'modification inconnue');
+      const [, id, commit, lang, type] = e;
+      const f = edit.fiche;
+      if (commit) {
+        if (opts.commitSansExamen && url.searchParams.get('changesNotSentForReview') !== 'true') {
+          return err(400, 'Please set the query parameter changesNotSentForReview to true.');
+        }
+        apps[pkg] = f;
+        edits.delete(id!);
+        return send(200, { id });
+      }
+      if (!rest.includes('/listings')) {
+        if (req.method === 'DELETE') edits.delete(id!);
+        return send(200, {});
+      }
+      if (!lang) {
+        return send(200, {
+          listings: Object.entries(f.listings).map(([language, l]) => ({ language, ...l })),
+        });
+      }
+      if (!type) {
+        if (req.method === 'PATCH' && !f.listings[lang]) return err(404, 'langue absente');
+        const j = JSON.parse(body.toString());
+        f.listings[lang] = {
+          ...(req.method === 'PATCH' ? f.listings[lang] : {}),
+          title: j.title,
+          shortDescription: j.shortDescription,
+          fullDescription: j.fullDescription,
+        };
+        f.images[lang] ??= {};
+        return send(200, j);
+      }
+      const liste = (f.images[lang] ??= {});
+      if (req.method === 'GET') {
+        return send(200, { images: (liste[type] ?? []).map((sha256) => ({ sha256 })) });
+      }
+      if (req.method === 'DELETE') {
+        liste[type] = [];
+        return send(200, {});
+      }
+      if (req.headers['content-type'] !== 'image/png') return err(400, 'pas une image PNG');
+      (liste[type] ??= []).push(crypto.createHash('sha256').update(body).digest('hex'));
+      return send(200, {});
+    });
+  });
+  return { server, journal, edits };
+}
+
+function lancer(args: string[], env: Record<string, string>) {
+  return new Promise<{ code: number; out: string }>((ok) => {
+    const p = spawn(process.execPath, ['scripts/play-listing.mjs', ...args], {
+      cwd: root,
+      env: { PATH: process.env.PATH!, ...env },
+    });
+    let out = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (out += d));
+    p.on('close', (code) => ok({ code: code ?? 1, out }));
+  });
+}
+
+const sha = (f: string) =>
+  crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(path.join(images, f)))
+    .digest('hex');
+const attendu = (v: 'dev' | 'prod', l2: string) => ({
+  icon: [sha(`${v}/icone-512.png`)],
+  featureGraphic: [sha(`${v}/presentation-${l2}.png`)],
+  phoneScreenshots: fs
+    .readdirSync(path.join(images, 'captures', l2))
+    .sort()
+    .map((f) => sha(`captures/${l2}/${f}`)),
+});
+const vide = (): Fiche => ({
+  listings: { 'fr-FR': { title: 'Ancien nom' } },
+  images: { 'fr-FR': {} },
+});
+
+async function avec(
+  apps: Record<string, Fiche>,
+  fn: (env: Record<string, string>, g: ReturnType<typeof fauxGoogle>) => Promise<void>,
+  opts?: { commitSansExamen?: boolean },
+) {
+  const g = fauxGoogle(apps, opts);
+  await new Promise<void>((ok) => g.server.listen(0, '127.0.0.1', ok));
+  const port = (g.server.address() as AddressInfo).port;
+  try {
+    await fn({ PLAY_API_TEST: `http://127.0.0.1:${port}`, PLAY_SERVICE_ACCOUNT_JSON: SA }, g);
+  } finally {
+    g.server.close();
+  }
+}
+
+describe('envoi des fiches Play Store', () => {
+  jest.setTimeout(30000);
+
+  it('essai à blanc : lit la fiche, montre les différences, n’écrit rien', async () => {
+    const apps = { [DEV]: vide() };
+    const avant = structuredClone(apps);
+    await avec(apps, async (env, g) => {
+      const r = await lancer(
+        ['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'essai'],
+        env,
+      );
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('Essai à blanc');
+      expect(r.out).toContain('« Ancien nom » → « The Five Crowns DEV »');
+      expect(r.out).toContain('langue pas encore créée');
+      expect(r.out).toContain('rien n’a été écrit');
+      expect(apps).toEqual(avant);
+      expect(g.journal.filter((l) => !l.startsWith('GET') && l !== 'POST ')).toEqual(['DELETE /1']);
+      expect(g.edits.size).toBe(0);
+    });
+  });
+
+  it('envoi : écrit textes et images, relit et vérifie ; un 2e envoi ne change rien', async () => {
+    const apps = { [DEV]: vide() };
+    await avec(apps, async (env, g) => {
+      const args = ['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'envoi'];
+      const r = await lancer(args, env);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('identique aux fichiers du dépôt');
+      const f = apps[DEV]!;
+      expect(f.listings['fr-FR']!.title).toBe('The Five Crowns DEV');
+      expect(f.listings['en-US']!.shortDescription).toMatch(/^Development version\. /);
+      expect(f.images['fr-FR']).toEqual(attendu('dev', 'fr'));
+      expect(f.images['en-US']).toEqual(attendu('dev', 'en'));
+
+      g.journal.length = 0;
+      const r2 = await lancer(args, env);
+      expect(r2.code).toBe(0);
+      expect(r2.out).toContain('déjà à jour');
+      expect(g.journal.filter((l) => !l.startsWith('GET'))).toEqual(['POST ', 'DELETE /3']);
+    });
+  });
+
+  it('ne touche qu’aux images qui ont changé', async () => {
+    const apps = {
+      [DEV]: {
+        listings: {},
+        images: {},
+      } as Fiche,
+    };
+    await avec(apps, async (env, g) => {
+      const args = ['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'envoi'];
+      expect((await lancer(args, env)).code).toBe(0);
+      apps[DEV]!.images['en-US']!.icon = ['ancienne'];
+      g.journal.length = 0;
+      expect((await lancer(args, env)).code).toBe(0);
+      const ecritures = g.journal.filter((l) => !l.startsWith('GET'));
+      expect(ecritures.filter((l) => l.includes('/listings/'))).toEqual([
+        'DELETE /3/listings/en-US/icon',
+        'POST /upload/3/listings/en-US/icon',
+      ]);
+    });
+  });
+
+  it('PROD : refusé sans la confirmation, avant tout appel à Google', async () => {
+    const apps = { [PROD]: vide() };
+    await avec(apps, async (env, g) => {
+      const args = ['--app', 'the-five-crowns', '--variante', 'prod', '--mode', 'envoi'];
+      const r = await lancer(args, { ...env, CONFIRMATION_PROD: DEV });
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('Envoi de la fiche PROD refusé');
+      expect(g.journal).toEqual([]);
+
+      const ok = await lancer(args, { ...env, CONFIRMATION_PROD: PROD });
+      expect(ok.code).toBe(0);
+      expect(apps[PROD]!.listings['fr-FR']!.title).toBe('The Five Crowns');
+      expect(apps[PROD]!.images['fr-FR']).toEqual(attendu('prod', 'fr'));
+    });
+  });
+
+  it('explique un refus de Google (app inconnue pour ce compte)', async () => {
+    await avec({}, async (env) => {
+      const r = await lancer(
+        ['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'essai'],
+        env,
+      );
+      expect(r.code).toBe(1);
+      expect(r.out).toContain('Package not found');
+      expect(r.out).toContain('compte de service pas invité sur cette app');
+    });
+  });
+
+  it('valide sans envoi à l’examen quand Google le demande, et le dit', async () => {
+    const apps = { [DEV]: vide() };
+    await avec(
+      apps,
+      async (env) => {
+        const args = ['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'envoi'];
+        const r = await lancer(args, env);
+        expect(r.code).toBe(0);
+        expect(r.out).toContain('Envoyer les modifications pour examen');
+        expect(apps[DEV]!.listings['fr-FR']!.title).toBe('The Five Crowns DEV');
+      },
+      { commitSansExamen: true },
+    );
+  });
+
+  it('refuse une adresse de test qui n’est pas sur cette machine', async () => {
+    const r = await lancer(['--app', 'the-five-crowns', '--variante', 'dev', '--mode', 'essai'], {
+      PLAY_API_TEST: 'http://exemple.com:80',
+      PLAY_SERVICE_ACCOUNT_JSON: SA,
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toContain('127.0.0.1');
+  });
+});
+
+describe('Build TEST et fiches Play Store', () => {
+  const apps = (...files: string[]) =>
+    JSON.parse(
+      execFileSync(process.execPath, ['scripts/list-apps.mjs', ...files], {
+        cwd: root,
+        encoding: 'utf8',
+      }),
+    ).map((a: { slug: string }) => a.slug);
+
+  it('une fiche modifiée seule ne fabrique pas de nouvelle version TEST', () => {
+    expect(apps('apps/game/the-five-crowns/play-store/fiche-dev.md')).toEqual([]);
+    expect(apps('scripts/play-listing.mjs', '.github/workflows/play-listing.yml')).toEqual([]);
+    expect(
+      apps(
+        'apps/game/the-five-crowns/play-store/fiche-dev.md',
+        'apps/game/the-five-crowns/src/App.tsx',
+      ),
+    ).toEqual(['the-five-crowns']);
+  });
+});
