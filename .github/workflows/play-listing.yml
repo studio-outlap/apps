@@ -98,7 +98,7 @@ jobs:
           if [ "$ENVOI_PROD" = "oui" ]; then MODE_PROD=envoi; else MODE_PROD=essai; fi
           if [ "$EVENT" = "push" ]; then
             # Les deux fiches (DEV et PROD), chacune envoyée seulement si sa variable vaut « oui ».
-            TRAVAUX="dev:$MODE_DEV prod:$MODE_PROD
+            TRAVAUX="dev:$MODE_DEV prod:$MODE_PROD"
             if echo "$AVANT" | grep -qE '^0+$'; then
               FICHIERS=$(git ls-files 'apps/*/*/play-store/*')
             else
@@ -126,7 +126,7 @@ jobs:
                 exit 1
               fi
             fi
-            TRAVAUX="$IN_VARIANTE:$IN_MODE
+            TRAVAUX="$IN_VARIANTE:$IN_MODE"
           fi
           if [ -z "$FOURNISSEUR" ] || [ -z "$COMPTE" ]; then
             echo "::notice::Variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT absentes (accès sans clé pas encore configuré) : fiches non envoyées."

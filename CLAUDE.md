@@ -655,7 +655,9 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
     canaux de test », « Publier en production… », « Gérer les versions de test » ni aucun autre
     droit de publication : le compte de service ne doit jamais pouvoir publier une version PROD.
   - Google peut refuser l'API sur une app qui n'a encore reçu **aucun AAB** (« Package not
-    found » / app introuvable pour ce compte) : l'essai à blanc le montre sans risque. Envoyer
+    found » / app introuvable pour ce compte) : l'essai à blanc le montre sans risque. Le
+    passage du workflow est alors **rouge**, même si la fiche DEV est bien passée : lire le
+    groupe « (prod, …) » du journal pour savoir laquelle a échoué. Envoyer
     un premier AAB PROD est une décision du propriétaire, jamais faite par Claude Code.
   - **Ce que l'API ne fait pas (reste à la main dans la Play Console)** : créer l'app ; envoyer le
     tout premier AAB ; « Contenu de l'application » : politique de confidentialité, accès à
