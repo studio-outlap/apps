@@ -303,7 +303,7 @@ describe('envoi des fiches Play Store', () => {
     });
   });
 
-  it('refus 403 : les droits conseillés dépendent de la variante (PROD = fiche seulement)', async () => {
+  it('refus 403 : droits de test conseillés, jamais la production sur la PROD', async () => {
     const apps = { [DEV]: vide(), [PROD]: vide() };
     await avec(
       apps,
@@ -320,12 +320,12 @@ describe('envoi des fiches Play Store', () => {
         expect(dev.code).toBe(1);
         expect(dev.out).toContain('The caller does not have permission');
         expect(dev.out).toContain('« Publier des applications dans les canaux de test » et');
+        expect(dev.out).not.toContain('production');
 
         const prod = await lancer(envoi('prod'), { ...env, PLAY_FICHES_PROD_ENVOI: 'oui' });
         expect(prod.code).toBe(1);
-        expect(prod.out).toContain('Gérer la présence sur le Play Store » (fiche seulement');
-        expect(prod.out).toContain('ne coche JAMAIS « Publier des applications dans les canaux');
-        expect(prod.out).not.toContain('« Publier des applications dans les canaux de test » et');
+        expect(prod.out).toContain('« Publier des applications dans les canaux de test » et');
+        expect(prod.out).toContain('ne coche JAMAIS « Publier des applications en production »');
         // Rien n'a été écrit.
         expect(apps[PROD]).toEqual(vide());
       },

@@ -145,13 +145,15 @@ function aide(status, message, pkg = '') {
     return 'Jeton Google refusé ou expiré : vérifie les variables PLAY_WIF_PROVIDER et PLAY_SERVICE_ACCOUNT.';
   }
   if (status === 403) {
-    const droits = pkg.endsWith('.test')
-      ? '« Afficher les informations sur l’application », « Publier des applications dans les ' +
-        'canaux de test » et « Gérer la présence sur le Play Store »'
-      : // App PROD : fiche seulement, jamais de droit de publication.
-        '« Afficher les informations sur l’application » et « Gérer la présence sur le Play ' +
-        'Store » (fiche seulement : ne coche JAMAIS « Publier des applications dans les canaux ' +
-        'de test » ni aucun droit de publication sur l’app PROD)';
+    // DEV et PROD : les mêmes trois droits. Sur la PROD, le test (interne, fermé) est autorisé
+    // depuis le 11/12/2026 ; la production reste interdite au compte de service.
+    const droits =
+      '« Afficher les informations sur l’application », « Publier des applications dans les ' +
+      'canaux de test » et « Gérer la présence sur le Play Store »' +
+      (pkg.endsWith('.test')
+        ? ''
+        : ' (app PROD : ne coche JAMAIS « Publier des applications en production » ni aucun ' +
+          'droit sur la production)');
     return (
       'Le compte de service n’a pas les droits sur cette app. Play Console → Utilisateurs et ' +
       `autorisations → le compte de service → cette app : ${droits}. Un droit qui vient d’être ` +
