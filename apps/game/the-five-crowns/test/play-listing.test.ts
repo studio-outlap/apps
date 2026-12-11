@@ -230,20 +230,58 @@ describe('envoi des fiches Play Store', () => {
     });
   });
 
-  it('PROD : refusé sans la confirmation, avant tout appel à Google', async () => {
+  it('PROD : envoi seulement avec PLAY_FICHES_PROD_ENVOI = oui, jamais de version', async () => {
     const apps = { [PROD]: vide() };
     await avec(apps, async (env, g) => {
       const args = ['--app', 'the-five-crowns', '--variante', 'prod', '--mode', 'envoi'];
-      const r = await lancer(args, { ...env, CONFIRMATION_PROD: DEV });
+      // Sans la variable : refusé, avant tout appel à Google.
+      const r = await lancer(args, { ...env, CONFIRMATION_PROD: PROD });
       expect(r.code).toBe(1);
-      expect(r.out).toContain('Envoi de la fiche PROD refusé');
+      expect(r.out).toContain('PLAY_FICHES_PROD_ENVOI');
+      // Lancement à la main avec une mauvaise confirmation : refusé aussi.
+      const r2 = await lancer(args, {
+        ...env,
+        PLAY_FICHES_PROD_ENVOI: 'oui',
+        CONFIRMATION_PROD: DEV,
+      });
+      expect(r2.code).toBe(1);
+      expect(r2.out).toContain('Envoi de la fiche PROD refusé');
       expect(g.journal).toEqual([]);
 
-      const ok = await lancer(args, { ...env, CONFIRMATION_PROD: PROD });
+      // Sur un push (pas de confirmation), avec la variable : la fiche est envoyée.
+      const ok = await lancer(args, { ...env, PLAY_FICHES_PROD_ENVOI: 'oui' });
       expect(ok.code).toBe(0);
       expect(apps[PROD]!.listings['fr-FR']!.title).toBe('The Five Crowns');
       expect(apps[PROD]!.images['fr-FR']).toEqual(attendu('prod', 'fr'));
+      // Uniquement la fiche : aucune piste, aucun AAB, aucun APK.
+      expect(g.journal.length).toBeGreaterThan(0);
+      for (const appel of g.journal) {
+        expect(appel).toMatch(
+          /^(GET|POST|PUT|PATCH|DELETE) (\/upload)?(|\/\d+(:commit|\/listings(\/.*)?)?)$/,
+        );
+        expect(appel).not.toMatch(/tracks|bundles|apks|releases/);
+      }
     });
+  });
+
+  it('PROD : essai à blanc sans la variable, rien n’est écrit', async () => {
+    const apps = { [PROD]: vide() };
+    await avec(apps, async (env, g) => {
+      const r = await lancer(
+        ['--app', 'the-five-crowns', '--variante', 'prod', '--mode', 'essai'],
+        env,
+      );
+      expect(r.code).toBe(0);
+      expect(r.out).toContain('rien n’a été écrit');
+      expect(g.journal.filter((j) => /^(PUT|PATCH)|:commit|POST \/upload/.test(j))).toEqual([]);
+      expect(apps[PROD]).toEqual(vide());
+    });
+  });
+
+  it('le script refuse toute adresse Google hors de la fiche (pistes, AAB…)', () => {
+    const src = fs.readFileSync(path.join(root, 'scripts/play-listing.mjs'), 'utf8');
+    expect(src).toContain('CHEMIN_FICHE.test(chemin)');
+    expect(src).not.toMatch(/['`/](tracks|bundles|apks)\b/);
   });
 
   it('explique un refus de Google (app inconnue pour ce compte)', async () => {

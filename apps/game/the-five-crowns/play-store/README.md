@@ -22,8 +22,8 @@ CLAUDE.md §12) :
 - **DEV** : tout seul, quand un fichier de ce dossier change sur `develop`. Tant que la variable
   GitHub `PLAY_FICHES_DEV_ENVOI` ne vaut pas `oui`, il fait seulement un **essai à blanc** :
   il lit la fiche en ligne et affiche les différences, sans rien écrire.
-- **PROD** : seulement quand le propriétaire le lance à la main (variante `prod`, mode `envoi`,
-  identifiant de l'app PROD recopié dans « confirmation »).
+- **PROD** : de la même façon, avec sa propre variable `PLAY_FICHES_PROD_ENVOI` : tant qu'elle
+  ne vaut pas `oui`, **essai à blanc** seulement. Fiche seulement : jamais de version.
 
 Le résultat (fiche actuelle, différences, vérification finale) s'affiche dans le résumé du
 passage du workflow, onglet Actions. La méthode à la main ci-dessous reste valable si besoin.

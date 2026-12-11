@@ -177,7 +177,9 @@ Chaque app existe en deux variantes, construites à partir du même code
 > - `play-listing.yml` (décision du propriétaire du 11/12/2026) envoie les **fiches Play Store**
 >   (textes, icône, image de présentation, captures) par l'API : DEV automatiquement quand
 >   `play-store/` change sur `develop` (essai à blanc tant que `PLAY_FICHES_DEV_ENVOI` ≠ `oui`),
->   PROD seulement à la demande du propriétaire. Il ne touche jamais aux versions (section 12).
+>   et PROD de la même façon avec sa propre variable `PLAY_FICHES_PROD_ENVOI` (essai à blanc tant
+>   qu'elle ≠ `oui`). Il ne touche **jamais** aux versions (section 12) : sur l'app PROD, le
+>   compte de service n'a même pas le droit de publier une version.
 > - Les versions 1.0.0 à 1.0.2 de Les 5 Rois ont été publiées en APK sur GitHub avant cette décision.
 
 Un seul dépôt, deux branches :
@@ -231,6 +233,7 @@ Un seul dépôt, deux branches :
   | `PLAY_DEV_ENVOI` | variable | `oui` pour activer l'envoi vers Play |
   | `PLAY_DEV_STATUT` | variable (facultative) | `draft` si Google répond « Only releases with status draft may be created on draft app » ; sinon absente (`completed`) |
   | `PLAY_FICHES_DEV_ENVOI` | variable | `oui` pour que `play-listing.yml` écrive la fiche DEV ; sinon essai à blanc seulement |
+  | `PLAY_FICHES_PROD_ENVOI` | variable | `oui` pour que `play-listing.yml` écrive la fiche **PROD** (textes et images seulement) ; sinon essai à blanc seulement |
 - Ne garder que les 5 dernières pre-releases TEST par app (supprimer les plus anciennes).
 
 ### Workflow 2 — Promotion en PROD (sur validation du propriétaire) — ⚠️ arrêté, à réécrire pour Play
@@ -484,6 +487,9 @@ donné au dépôt entier. La clé d'envoi et le compte de service servent aussi 
 - « Fiches Play Store » remplit la fiche DEV (textes, icône, images, captures) dès que le
   compte de service a ses droits sur cette app (étape 4 ci-dessous ; relancer le dernier
   passage du workflow avec « Re-run all jobs », ou demander à Claude Code).
+- La fiche PROD (`fiche-prod.md`) passe par le même workflow : essai à blanc, puis écrite quand
+  le propriétaire met `PLAY_FICHES_PROD_ENVOI` à `oui` et a donné au compte de service ses deux
+  droits sur l'app PROD (étape 4). Jamais de version PROD par ce chemin.
 
 **Ce que Thomas fait à la main** (Claude Code l'explique étape par étape au moment voulu)
 1. **Groupes Google** (admin `studio-outlap.com`) : `<nom-app>@studio-outlap.com` (famille,
@@ -501,8 +507,11 @@ donné au dépôt entier. La clé d'envoi et le compte de service servent aussi 
    « Autorisations de l'application » → « Ajouter une application » → la fiche DEV →
    seulement : « Afficher les informations sur l'application et télécharger des rapports
    groupés (lecture seule) », « Publier des applications dans les canaux de test », « Gérer la
-   présence sur le Play Store ». Rien d'autre, aucun droit de compte. La fiche PROD : plus
-   tard, avec son accord.
+   présence sur le Play Store ». Rien d'autre, aucun droit de compte.
+   **Sur la fiche PROD**, pour la fiche Play Store seulement : « Afficher les informations sur
+   l'application… (lecture seule) » et « Gérer la présence sur le Play Store ». **Jamais**
+   « Publier des applications dans les canaux de test » ni aucun droit de mise en production :
+   le compte de service ne peut ainsi publier aucune version PROD.
 5. **Questionnaires Google** (Play Console, fiche DEV puis PROD → « Contenu de l'application ») :
    politique de confidentialité (lien `https://studio-outlap.com/<nom-app>/confidentialite`),
    accès à l'app (aucune restriction), annonces (aucune), classification du contenu
@@ -616,22 +625,38 @@ de signature (la fiche Google Play, elle, ne change pas : seul le workflow d'env
     langues absentes du dépôt et la vidéo sont laissées telles quelles.
   - **Essai à blanc** (mode `essai`) : lit et compare, affiche les différences dans le résumé du
     workflow, puis abandonne la modification ouverte : rien n'est écrit.
-  - **DEV** : à chaque push sur `develop` qui touche un dossier `play-store/` (ou ce workflow, ou
-    ce script : toutes les fiches DEV). Écrit seulement si la variable `PLAY_FICHES_DEV_ENVOI`
-    vaut `oui`, sinon essai à blanc. « Re-run all jobs » dans l'onglet Actions relance le dernier.
-  - **PROD** : uniquement à la main, par le propriétaire (onglet Actions → Fiches Play Store →
-    Run workflow : variante `prod`, mode `envoi`, et l'identifiant `com.studio_outlap.<nomapp>`
-    recopié dans « confirmation »). Le lancement manuel n'apparaît que lorsque le fichier du
-    workflow est aussi sur `main` : le copier sur `main` demande l'accord du propriétaire.
-    Ne jamais lancer l'envoi de la fiche PROD sans sa demande explicite.
+  - **À chaque push sur `develop`** qui touche un dossier `play-store/` (ou ce workflow, ou ce
+    script : toutes les fiches), les **deux fiches** sont traitées. « Re-run all jobs » dans
+    l'onglet Actions relance le dernier passage.
+    - **DEV** (`fiche-dev.md`, `images/dev/`) : écrite seulement si `PLAY_FICHES_DEV_ENVOI` = `oui`,
+      sinon essai à blanc.
+    - **PROD** (`fiche-prod.md`, `images/prod/`, décision du propriétaire du 11/12/2026) : écrite
+      seulement si `PLAY_FICHES_PROD_ENVOI` = `oui`, sinon essai à blanc. Le script le vérifie
+      aussi. Mettre cette variable à `oui` ou la retirer est **la décision du propriétaire** :
+      Claude Code ne la change jamais.
+  - **À la main** (onglet Actions → Fiches Play Store → Run workflow : variante, mode) : seulement
+    une fois le fichier du workflow aussi sur `main` (le copier sur `main` demande l'accord du
+    propriétaire). L'envoi PROD à la main exige en plus le propriétaire, `PLAY_FICHES_PROD_ENVOI`
+    = `oui` et l'identifiant `com.studio_outlap.<nomapp>` recopié dans « confirmation ».
+  - **Fiche seulement, jamais de version** : le script n'accepte que les adresses de l'API qui
+    concernent la fiche (modification, textes, images) et refuse toute autre (pistes, AAB, APK) ;
+    un test le vérifie. Sur l'app PROD, le compte de service n'a de toute façon aucun droit de
+    publication (ci-dessous).
   - Une fiche modifiée seule ne fabrique plus de version TEST (`scripts/list-apps.mjs`).
   - Jamais de version, de piste ni de mise en production dans ce workflow.
   - **Droits du compte de service** (Play Console → Utilisateurs et autorisations → le compte de
     service → Autorisations de l'application), **sur l'app DEV seulement** d'abord :
     « Afficher les informations sur l'application et télécharger des rapports groupés (lecture
     seule) », « Publier des applications dans les canaux de test », « Gérer la présence sur le
-    Play Store ». Rien d'autre, aucun droit au niveau du compte. Pour la PROD, ajouter plus tard
-    les mêmes droits sur cette seule app, avec l'accord du propriétaire.
+    Play Store ». Rien d'autre, aucun droit au niveau du compte.
+    **Sur l'app PROD** (« The Five Crowns »), pour la fiche seulement : « Afficher les
+    informations sur l'application et télécharger des rapports groupés (lecture seule) » et
+    « Gérer la présence sur le Play Store ». **Jamais** « Publier des applications dans les
+    canaux de test », « Publier en production… », « Gérer les versions de test » ni aucun autre
+    droit de publication : le compte de service ne doit jamais pouvoir publier une version PROD.
+  - Google peut refuser l'API sur une app qui n'a encore reçu **aucun AAB** (« Package not
+    found » / app introuvable pour ce compte) : l'essai à blanc le montre sans risque. Envoyer
+    un premier AAB PROD est une décision du propriétaire, jamais faite par Claude Code.
   - **Ce que l'API ne fait pas (reste à la main dans la Play Console)** : créer l'app ; envoyer le
     tout premier AAB ; « Contenu de l'application » : politique de confidentialité, accès à
     l'app, annonces, classification du contenu (questionnaire), public cible, appli d'actualité,
